@@ -5,65 +5,104 @@
   const { h, s, clear, hex, bin, chr } = OS;
   const { OPS, LAYOUT, PORT_NAMES } = OS.ISA;
   const F = OS.FLAGS;
-  const IBUS = 360, AX = 930, DX = 958, CX = 986;
+  const AX = 1116, DX = 1144, CX = 1172;
 
   // ---------------- component geometry & descriptions ----------------
   const C = {
-    R0: { x: 30, y: 66, w: 72, h: 60, t: 'R0', d: 'General-purpose register 0. A register is 8 D flip-flops sharing one clock: it remembers one byte between clock ticks. The compiler uses R0 as the "accumulator" for expression results and return values.', link: 'register' },
-    R1: { x: 110, y: 66, w: 72, h: 60, t: 'R1', d: 'General-purpose register 1 (temporary values, pointers).', link: 'register' },
-    R2: { x: 190, y: 66, w: 72, h: 60, t: 'R2', d: 'General-purpose register 2.', link: 'register' },
-    R3: { x: 270, y: 66, w: 72, h: 60, t: 'R3', d: 'General-purpose register 3.', link: 'register' },
-    FLAGS: { x: 364, y: 66, w: 124, h: 60, t: 'FLAGS', d: 'Status register. Z = result was zero, N = bit 7 set (negative in two\'s complement), C = carry out (or borrow for SUB/CMP), V = signed overflow, IE = interrupts enabled. Conditional jumps read these bits.' },
-    PC: { x: 500, y: 66, w: 80, h: 60, t: 'PC', d: 'Program Counter: the address of the NEXT instruction to fetch. It is incremented after each byte fetched and overwritten by jumps, calls and returns.' },
-    INC: { x: 596, y: 74, w: 48, h: 44, t: '+1', d: 'Incrementer: a small dedicated adder that computes PC + 1 without using the ALU, so fetching can overlap with other work.' },
-    SP: { x: 660, y: 66, w: 90, h: 60, t: 'SP', d: 'Stack Pointer: the address of the top of the stack. The stack grows DOWN from 0xF0: PUSH decrements SP then writes; POP reads then increments.' },
-    MAR: { x: 784, y: 46, w: 108, h: 54, t: 'MAR', d: 'Memory Address Register: the only register connected to the address bus. Whatever is in MAR selects the memory cell or I/O port for the next read/write.' },
-    MDR: { x: 784, y: 112, w: 108, h: 54, t: 'MDR', d: 'Memory Data Register: the buffer between the internal bus and the external data bus. Data read from memory lands here; data to write is placed here first.' },
-    IR: { x: 30, y: 196, w: 210, h: 104, t: 'IR  instruction register', d: 'Instruction Register: holds the 2-byte instruction being executed. Byte 0 = opcode (6 bits) + destination register (2 bits); byte 1 = operand (constant, address, port or source register).' },
-    DEC: { x: 256, y: 196, w: 150, h: 104, t: 'DECODER', d: 'Instruction decoder: turns the 6-bit opcode into "which micro-program to run" (one output line per instruction, like a 6-to-64 decoder).', link: 'mux' },
-    SEQ: { x: 420, y: 196, w: 150, h: 104, t: 'SEQUENCER', d: 'Sequencer (step counter): counts the micro-steps T1, T2, … of the current instruction. Together with the decoder output it decides which control signals are active at each clock tick. It also evaluates the condition of conditional jumps.', link: 'counter' },
-    CTRL: { x: 584, y: 210, w: 186, h: 90, t: 'CONTROL SIGNALS', d: 'Control signal generator: the wires that open tri-state buffers ("X_out": X drives the bus), enable register loads ("X_in"), choose the ALU function and send MEMR/MEMW/IOR/IOW on the control bus.' },
-    IRQL: { x: 784, y: 210, w: 108, h: 90, t: 'INTERRUPT LOGIC', d: 'Interrupt logic: at the end of every instruction, if IE = 1 and the IRQ line is high, the sequencer runs the interrupt micro-program instead of a fetch.' },
-    A: { x: 40, y: 418, w: 120, h: 50, t: 'A latch', d: 'ALU operand register A: holds the first operand stable while the ALU computes.' },
-    B: { x: 250, y: 418, w: 120, h: 50, t: 'B latch', d: 'ALU operand register B: holds the second operand.' },
-    FUNC: { x: 410, y: 418, w: 150, h: 50, t: 'ALU OP DECODER', d: 'ALU function decoder: from the opcode it sets the inverter, the carry-in and which unit the result multiplexer selects.' },
-    FLAGL: { x: 576, y: 418, w: 140, h: 50, t: 'FLAG LOGIC', d: 'Flag logic: Z = NOR of all 8 result bits; N = bit 7; C = carry out of the adder (inverted for subtraction = borrow) or bit shifted out; V = carry into bit 7 XOR carry out of bit 7.' },
-    BINV: { x: 250, y: 486, w: 120, h: 44, t: 'B / ~B', d: 'Conditional inverter (8 XOR gates): passes B unchanged for ADD, or inverts every bit for SUB/CMP. Together with carry-in = 1 this computes A + ~B + 1 = A − B.', link: 'adder' },
-    CIN: { x: 386, y: 486, w: 84, h: 44, t: 'carry in', d: 'Carry-in of bit 0: 0 for ADD, 1 for SUB/CMP (the "+1" of two\'s complement).' },
-    ADDER: { x: 30, y: 548, w: 400, h: 108, t: '8-bit ripple-carry adder (8 full adders)', d: 'Eight full adders chained by their carries. Each one adds a_i + b_i + carry_in and produces sum_i and carry_out → next bit. Click a full adder cell to open its circuit.', link: 'adder' },
-    LOGIC: { x: 444, y: 548, w: 130, h: 108, t: 'LOGIC UNIT', d: 'Logic unit: 8 AND, 8 OR, 8 XOR and 8 NOT gates working on all bits in parallel.', link: 'gates' },
-    SHIFT: { x: 586, y: 548, w: 130, h: 108, t: 'SHIFTER', d: 'Shifter: just wires! Each output bit takes its neighbour\'s value; the bit falling off the end goes to the carry flag.' },
-    RMUX: { x: 160, y: 676, w: 440, h: 44, t: 'RESULT MUX', d: 'Result multiplexer: all units compute at the same time; the mux selects which unit\'s output becomes RES.', link: 'mux' },
-    MEM: { x: 1010, y: 18, w: 456, h: 240, t: 'RAM  256 × 8 bits', d: 'Main memory: 256 cells of one byte. The address decoder activates exactly one row; MEMR copies the cell to the data bus, MEMW copies the data bus into the cell. Click to open the full memory map.' },
-    KBDC: { x: 1010, y: 282, w: 230, h: 100, t: 'KEYBOARD CONTROLLER', d: 'Keyboard controller: when you press a key, the keyboard sends a scan code; the controller stores the character in its buffer, sets STATUS = 1 and raises its IRQ request. The CPU reads port KBD_DATA (1) to get the key. A key is DATA, never an instruction: instructions always come from memory.' },
-    KBD: { x: 1258, y: 292, w: 208, h: 80, t: 'keyboard', d: 'The keyboard device. Click it (or type while the machine view is focused) to press a key.' },
-    SCRC: { x: 1010, y: 400, w: 230, h: 100, t: 'SCREEN CONTROLLER', d: 'Screen (display) controller: writing a byte to port SCREEN (2) stores the character in video memory at the cursor and advances it. Port CURSOR (3) moves the cursor. The controller continuously redraws the screen from video memory.' },
-    SCREEN: { x: 1258, y: 396, w: 208, h: 116, t: 'screen', d: 'The monitor: a 32×8 text display.' },
-    MOUSEC: { x: 1010, y: 524, w: 230, h: 96, t: 'MOUSE CONTROLLER', d: 'Mouse controller: a click latches the column (MOUSE_X, port 4) and row (MOUSE_Y, port 5) and raises an interrupt request. Reading MOUSE_Y acknowledges it.' },
-    MOUSE: { x: 1300, y: 530, w: 70, h: 90, t: 'mouse', d: 'The mouse. Click on the big screen below the diagram to click at that position.' },
-    PIC: { x: 1010, y: 644, w: 230, h: 110, t: 'INTERRUPT CONTROLLER', d: 'Interrupt controller (PIC): collects requests from devices (bit 0 keyboard, bit 1 mouse) into one IRQ line to the CPU, and tells the CPU who interrupted via port IRQ_CAUSE (6).' }
+    R0: { x: 30, y: 110, w: 120, h: 60, t: 'R0', d: 'General-purpose register 0. A register is 8 D flip-flops sharing one clock: it remembers one byte between clock ticks. The compiler uses R0 as the "accumulator" for expression results and return values.', link: 'register' },
+    R1: { x: 30, y: 190, w: 120, h: 60, t: 'R1', d: 'General-purpose register 1 (temporary values, pointers).', link: 'register' },
+    R2: { x: 30, y: 270, w: 120, h: 60, t: 'R2', d: 'General-purpose register 2.', link: 'register' },
+    R3: { x: 30, y: 350, w: 120, h: 60, t: 'R3', d: 'General-purpose register 3.', link: 'register' },
+    FLAGS: { x: 266, y: 440, w: 124, h: 60, t: 'FLAGS', d: 'Status register. Z = result was zero, N = bit 7 set (negative in two\'s complement), C = carry out (or borrow for SUB/CMP), V = signed overflow, IE = interrupts enabled. Conditional jumps read these bits.' },
+    PC: { x: 926, y: 116, w: 84, h: 60, t: 'PC', d: 'Program Counter: the address of the NEXT instruction to fetch. It is incremented after each byte fetched and overwritten by jumps, calls and returns.' },
+    INC: { x: 1024, y: 124, w: 44, h: 44, t: '+1', d: 'Incrementer: a small dedicated adder that computes PC + 1 without using the ALU, so fetching can overlap with other work.' },
+    SP: { x: 926, y: 206, w: 100, h: 60, t: 'SP', d: 'Stack Pointer: the address of the top of the stack. The stack grows DOWN from 0xF0: PUSH decrements SP then writes; POP reads then increments.' },
+    MAR: { x: 926, y: 300, w: 130, h: 54, t: 'MAR', d: 'Memory Address Register: the only register connected to the address bus. Whatever is in MAR selects the memory cell or I/O port for the next read/write.' },
+    MDR: { x: 926, y: 390, w: 130, h: 54, t: 'MDR', d: 'Memory Data Register: the buffer between the internal bus and the external data bus. Data read from memory lands here; data to write is placed here first.' },
+    IR: { x: 236, y: 116, w: 210, h: 104, t: 'IR  instruction register', d: 'Instruction Register: holds the 2-byte instruction being executed. Byte 0 = opcode (6 bits) + destination register (2 bits); byte 1 = operand (constant, address, port or source register).' },
+    DEC: { x: 266, y: 290, w: 150, h: 104, t: 'DECODER', d: 'Instruction decoder: turns the 6-bit opcode into "which micro-program to run" (one output line per instruction, like a 6-to-64 decoder).', link: 'mux' },
+    SEQ: { x: 516, y: 290, w: 150, h: 104, t: 'SEQUENCER', d: 'Sequencer (step counter): counts the micro-steps T1, T2, … of the current instruction. Together with the decoder output it decides which control signals are active at each clock tick. It also evaluates the condition of conditional jumps.', link: 'counter' },
+    CTRL: { x: 650, y: 116, w: 186, h: 90, t: 'CONTROL SIGNALS', d: 'Control signal generator: the wires that open tri-state buffers ("X_out": X drives the bus), enable register loads ("X_in"), choose the ALU function and send MEMR/MEMW/IOR/IOW on the control bus.' },
+    IRQL: { x: 486, y: 116, w: 108, h: 90, t: 'INTERRUPT LOGIC', d: 'Interrupt logic: at the end of every instruction, if IE = 1 and the IRQ line is high, the sequencer runs the interrupt micro-program instead of a fetch.' },
+    A: { x: 210, y: 600, w: 120, h: 50, t: 'A latch', d: 'ALU operand register A: holds the first operand stable while the ALU computes.' },
+    B: { x: 560, y: 600, w: 120, h: 50, t: 'B latch', d: 'ALU operand register B: holds the second operand.' },
+    FUNC: { x: 740, y: 600, w: 150, h: 50, t: 'ALU OP DECODER', d: 'ALU function decoder: from the opcode it sets the inverter, the carry-in and which unit the result multiplexer selects.' },
+    FLAGL: { x: 360, y: 600, w: 140, h: 50, t: 'FLAG LOGIC', d: 'Flag logic: Z = NOR of all 8 result bits; N = bit 7; C = carry out of the adder (inverted for subtraction = borrow) or bit shifted out; V = carry into bit 7 XOR carry out of bit 7.' },
+    BINV: { x: 560, y: 672, w: 120, h: 40, t: 'B / ~B', d: 'Conditional inverter (8 XOR gates): passes B unchanged for ADD, or inverts every bit for SUB/CMP. Together with carry-in = 1 this computes A + ~B + 1 = A − B.', link: 'adder' },
+    CIN: { x: 806, y: 672, w: 84, h: 40, t: 'carry in', d: 'Carry-in of bit 0: 0 for ADD, 1 for SUB/CMP (the "+1" of two\'s complement).' },
+    ADDER: { x: 490, y: 740, w: 400, h: 108, t: '8-bit ripple-carry adder (8 full adders)', d: 'Eight full adders chained by their carries. Each one adds a_i + b_i + carry_in and produces sum_i and carry_out → next bit. Click a full adder cell to open its circuit.', link: 'adder' },
+    LOGIC: { x: 220, y: 740, w: 128, h: 108, t: 'LOGIC UNIT', d: 'Logic unit: 8 AND, 8 OR, 8 XOR and 8 NOT gates working on all bits in parallel.', link: 'gates' },
+    SHIFT: { x: 362, y: 740, w: 114, h: 108, t: 'SHIFTER', d: 'Shifter: just wires! Each output bit takes its neighbour\'s value; the bit falling off the end goes to the carry flag.' },
+    RMUX: { x: 300, y: 868, w: 440, h: 44, t: 'RESULT MUX', d: 'Result multiplexer: all units compute at the same time; the mux selects which unit\'s output becomes RES.', link: 'mux' },
+    MEM: { x: 1200, y: 70, w: 456, h: 240, t: 'RAM  256 × 8 bits', d: 'Main memory: 256 cells of one byte. The address decoder activates exactly one row; MEMR copies the cell to the data bus, MEMW copies the data bus into the cell. Click to open the full memory map.' },
+    KBDC: { x: 1200, y: 334, w: 230, h: 100, t: 'KEYBOARD CONTROLLER', d: 'Keyboard controller: when you press a key, the keyboard sends a scan code; the controller stores the character in its buffer, sets STATUS = 1 and raises its IRQ request. The CPU reads port KBD_DATA (1) to get the key. A key is DATA, never an instruction: instructions always come from memory.' },
+    KBD: { x: 1448, y: 344, w: 208, h: 80, t: 'keyboard', d: 'The keyboard device. Click it (or type while the machine view is focused) to press a key.' },
+    SCRC: { x: 1200, y: 452, w: 230, h: 100, t: 'SCREEN CONTROLLER', d: 'Screen (display) controller: writing a byte to port SCREEN (2) stores the character in video memory at the cursor and advances it. Port CURSOR (3) moves the cursor. The controller continuously redraws the screen from video memory.' },
+    SCREEN: { x: 1448, y: 448, w: 208, h: 116, t: 'screen', d: 'The monitor: a 32×8 text display.' },
+    MOUSEC: { x: 1200, y: 576, w: 230, h: 96, t: 'MOUSE CONTROLLER', d: 'Mouse controller: a click latches the column (MOUSE_X, port 4) and row (MOUSE_Y, port 5) and raises an interrupt request. Reading MOUSE_Y acknowledges it.' },
+    MOUSE: { x: 1490, y: 582, w: 70, h: 90, t: 'mouse', d: 'The mouse. Click on the big screen below the diagram to click at that position.' },
+    PIC: { x: 1200, y: 696, w: 230, h: 110, t: 'INTERRUPT CONTROLLER', d: 'Interrupt controller (PIC): collects requests from devices (bit 0 keyboard, bit 1 mouse) into one IRQ line to the CPU, and tells the CPU who interrupted via port IRQ_CAUSE (6).' }
   };
   const DEV = { MEM: 1, KBDC: 1, SCRC: 1, MOUSEC: 1, PIC: 1 };
   const ctr = id => { const c = C[id]; return [c.x + c.w / 2, c.y + c.h / 2]; };
   const devY = id => C[id].y + C[id].h / 2;
-  function stubPoint(id) { // where a component meets the internal bus
-    const c = C[id];
-    if (id === 'RMUX') return [[c.x + c.w, c.y + c.h / 2], [744, c.y + c.h / 2], [744, IBUS]];
-    if (id === 'IR') return [[c.x + c.w / 2, c.y + c.h], [c.x + c.w / 2, IBUS]];
-    const x = c.x + c.w / 2;
-    return c.y > IBUS ? [[x, c.y], [x, IBUS]] : [[x, c.y + c.h], [x, IBUS]];
+  // The internal data bus is a U around the control unit: left arm (register file side),
+  // bottom bar (ALU side) and right arm (PC / SP / MAR / MDR side). Every component meets it
+  // with its own short stub; nothing passes behind another box.
+  const LX = 190, RX = 900, TY = 80, BY = 560;
+  const IRQX = 1680, IRQ_Y = 24, CTRL_Y = 44;
+  function stubPoint(id) { // stub from a component to the U bus; the last point lies on the bus
+    const c = C[id], cy = c.y + c.h / 2;
+    if (/^R[0-3]$/.test(id)) return [[c.x + c.w, cy], [LX, cy]];
+    if (id === 'IR' || id === 'FLAGS') return [[c.x, cy], [LX, cy]];
+    if (id === 'PC' || id === 'SP' || id === 'MAR' || id === 'MDR') return [[c.x, cy], [RX, cy]];
+    if (id === 'RMUX') return [[c.x + 15, cy], [LX, cy], [LX, BY]];
+    const x = c.x + c.w / 2; return [[x, c.y], [x, BY]]; // A, B latches: up into the bottom bar
   }
+  function uPos(p) { // distance along the U, from the top of the left arm
+    if (p[0] === LX && p[1] <= BY) return p[1] - TY;
+    if (p[1] === BY) return (BY - TY) + (p[0] - LX);
+    return (BY - TY) + (RX - LX) + (BY - p[1]);
+  }
+  function busPath(p, q) { // walk along the U from p to q, turning at its two bottom corners
+    const corners = [[LX, BY], [RX, BY]], sp = uPos(p), sq = uPos(q);
+    const mid = corners.filter(c => { const sc = uPos(c); return sc > Math.min(sp, sq) && sc < Math.max(sp, sq); });
+    if (sp > sq) mid.reverse();
+    return [p].concat(mid, [q]);
+  }
+  // point-to-point wires inside the CPU; animations follow exactly these paths
+  const WIRES = {
+    'IR>DEC': [[341, 220], [341, 290]],
+    'DEC>SEQ': [[416, 342], [516, 342]],
+    'IRQL>SEQ': [[555, 206], [555, 290]],
+    'SEQ>FLAGS': [[560, 394], [560, 470], [390, 470]],
+    'FLAGL>FLAGS': [[370, 600], [370, 500]],
+    'PC>INC': [[1010, 146], [1024, 146]],
+    'A>LOGIC': [[270, 650], [270, 740]],
+    'A>SHIFT': [[270, 650], [270, 724], [419, 724], [419, 740]],
+    'A>ADDER': [[270, 650], [270, 724], [510, 724], [510, 740]],
+    'B>BINV': [[620, 650], [620, 672]],
+    'B>LOGIC': [[620, 650], [620, 661], [310, 661], [310, 740]],
+    'LOGIC>RMUX': [[320, 848], [320, 868]],
+    'SHIFT>RMUX': [[419, 848], [419, 868]],
+    'ADDER>RMUX': [[690, 848], [690, 868]]
+  };
   function route(from, to, lane) {
     if (from === 'VEC') from = 'IRQL';
-    if (lane === 'i') { const a = stubPoint(from), b = stubPoint(to).slice().reverse(); return a.concat(b); }
-    if (lane === 'q') return [[C.PIC.x, devY('PIC') + 30], [1000, devY('PIC') + 30], [1000, 268], [C.IRQL.x + C.IRQL.w, 268]];
+    if (lane === 'i') {
+      const a = stubPoint(from), b = stubPoint(to).slice().reverse();
+      return a.slice(0, -1).concat(busPath(a[a.length - 1], b[0]), b.slice(1));
+    }
+    if (lane === 'q') { const py = devY('PIC'); return [[C.PIC.x + C.PIC.w, py], [IRQX, py], [IRQX, IRQ_Y], [540, IRQ_Y], [540, C.IRQL.y]]; }
     if (lane === 'a' || lane === 'd') {
       const toDev = !!DEV[to], dev = toDev ? to : from, cpu = toDev ? from : to;
       const busX = lane === 'a' ? AX : DX, dy = devY(dev) + (lane === 'a' ? -14 : 0);
       const cy = lane === 'a' ? C.MAR.y + C.MAR.h / 2 : C.MDR.y + C.MDR.h / 2;
-      const p = [ctr(cpu), [892, cy], [busX, cy], [busX, dy], [1010, dy], ctr(dev)];
+      const p = [ctr(cpu), [C.MAR.x + C.MAR.w, cy], [busX, cy], [busX, dy], [C.MEM.x, dy], ctr(dev)];
       return toDev ? p : p.reverse();
     }
+    if (WIRES[from + '>' + to]) return WIRES[from + '>' + to];
+    if (WIRES[to + '>' + from]) return WIRES[to + '>' + from].slice().reverse();
     return [ctr(from), ctr(to)];
   }
 
@@ -111,7 +150,7 @@
     function showTab(id) { tab = id; Object.entries(panes).forEach(([k, p]) => p.style.display = k === id ? '' : 'none'); tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === id)); render(false); }
 
     // ================= MACHINE PANE =================
-    const svg = s('svg', { viewBox: '0 0 1480 780', style: { width: '100%', minWidth: '980px', display: 'block', background: '#0c111c', borderRadius: '8px' } });
+    const svg = s('svg', { viewBox: '0 0 1700 944', style: { width: '100%', minWidth: '1100px', display: 'block', background: '#0c111c', borderRadius: '8px' } });
     const defs = s('defs', null,
       s('marker', { id: 'arrA', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }, s('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#ffc145' })),
       s('filter', { id: 'glow' }, s('feGaussianBlur', { stdDeviation: 3, result: 'b' }), s('feMerge', null, s('feMergeNode', { in: 'b' }), s('feMergeNode', { in: 'SourceGraphic' }))));
@@ -122,47 +161,78 @@
     const boxes = {};
     // frames
     const frame = (x, y, w, hh, label, col) => { gWires.append(s('rect', { x, y, width: w, height: hh, rx: 12, fill: col || '#111a2b', stroke: '#2f3d5f', 'stroke-dasharray': '6 4' }), s('text', { x: x + 10, y: y + 18, fill: '#7f8fb3', 'font-size': 13, 'font-weight': 700, 'letter-spacing': 1 }, label)); };
-    frame(8, 8, 900, 764, '', '#0f1726');
+    const label = (x, y, txt, o) => gWires.append(s('text', Object.assign({ x, y, fill: '#7f8fb3', 'font-size': 11, 'font-weight': 700 }, o || {}), txt));
+    frame(8, 8, 1084, 926, '', '#0f1726');
     gWires.append(s('text', { x: 18, y: 28, fill: '#9fc0ff', 'font-size': 15, 'font-weight': 800, 'letter-spacing': 2 }, 'CPU  ·  SIM-8'));
-    frame(20, 40, 336, 96, '');
-    gWires.append(s('text', { x: 30, y: 58, fill: '#7f8fb3', 'font-size': 11, 'font-weight': 700 }, 'REGISTER FILE (4 × 8 flip-flops)'));
-    frame(20, 176, 882, 134, '');
-    gWires.append(s('text', { x: 30, y: 192, fill: '#7f8fb3', 'font-size': 11, 'font-weight': 700 }, 'CONTROL UNIT'));
-    frame(20, 396, 708, 370, '');
-    gWires.append(s('text', { x: 30, y: 412, fill: '#7f8fb3', 'font-size': 11, 'font-weight': 700 }, 'ALU — ARITHMETIC & LOGIC UNIT'));
-    // internal bus
-    const ibus = s('line', { x1: 22, y1: IBUS, x2: 896, y2: IBUS, stroke: '#3c4c74', 'stroke-width': 9, 'stroke-linecap': 'round' });
-    gWires.append(ibus, s('text', { x: 360, y: IBUS - 9, fill: '#7f8fb3', 'font-size': 11 }, 'INTERNAL DATA BUS (8 bits)'));
-    const ibusVal = s('text', { x: 560, y: IBUS + 20, fill: '#ffc145', 'font-size': 12, class: 'mono' }, '');
+    frame(20, 66, 140, 356, '');
+    label(30, 84, 'REGISTER FILE'); label(30, 98, '4 × 8 flip-flops', { 'font-size': 10, 'font-weight': 400 });
+    frame(214, 80, 662, 452, '');
+    label(224, 98, 'CONTROL UNIT');
+    frame(204, 578, 698, 350, '');
+    label(214, 920, 'ALU — ARITHMETIC & LOGIC UNIT');
+
+    // wire helpers: a hop (small arc) marks a crossing WITHOUT connection, a dot marks a real junction
+    function hopD(pts, hops) {
+      const r = 8; let d = `M${pts[0][0]},${pts[0][1]}`;
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i - 1], q = pts[i], len = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / len, uy = (q[1] - p[1]) / len;
+        (hops || []).map(hp => ({ hp, t: (hp[0] - p[0]) * ux + (hp[1] - p[1]) * uy, off: Math.abs((hp[0] - p[0]) * uy - (hp[1] - p[1]) * ux) }))
+          .filter(o => o.off < 0.5 && o.t > r && o.t < len - r).sort((a, b) => a.t - b.t)
+          .forEach(({ hp }) => { d += ` L${hp[0] - ux * r},${hp[1] - uy * r} A${r},${r} 0 0 1 ${hp[0] + ux * r},${hp[1] + uy * r}`; });
+        d += ` L${q[0]},${q[1]}`;
+      }
+      return d;
+    }
+    const wire = (pts, col, w, hops, o) => { const e = s('path', Object.assign({ d: hopD(pts, hops), fill: 'none', stroke: col || '#2a3658', 'stroke-width': w || 2, 'stroke-linejoin': 'round' }, o || {})); gWires.append(e); return e; };
+    const dot = (x, y, col, r) => gWires.append(s('circle', { cx: x, cy: y, r: r || 4, fill: col || '#5b6c99' }));
+    const CTL = '#6a4f96'; // control signals
+
+    // internal data bus: U shape around the control unit
+    const ibus = s('polyline', { points: [[LX, TY], [LX, BY], [RX, BY], [RX, TY]].map(q => q.join(',')).join(' '), fill: 'none', stroke: '#3c4c74', 'stroke-width': 9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    gWires.append(ibus);
+    label(400, BY - 9, 'INTERNAL DATA BUS (8 bits)', { 'font-weight': 400 });
+    const ibusVal = s('text', { x: 580, y: BY - 9, fill: '#ffc145', 'font-size': 12, class: 'mono' }, '');
     gWires.append(ibusVal);
     const stubs = {};
-    ['R0', 'R1', 'R2', 'R3', 'FLAGS', 'PC', 'SP', 'MAR', 'MDR', 'IR', 'A', 'B', 'RMUX'].forEach(id => {
+    ['R0', 'R1', 'R2', 'R3', 'IR', 'FLAGS', 'PC', 'SP', 'MAR', 'MDR', 'A', 'B', 'RMUX'].forEach(id => {
       const p = stubPoint(id);
-      stubs[id] = s('polyline', { points: p.map(q => q.join(',')).join(' '), fill: 'none', stroke: '#33416a', 'stroke-width': 4 });
+      stubs[id] = s('polyline', { points: p.map(q => q.join(',')).join(' '), fill: 'none', stroke: '#33416a', 'stroke-width': 4, 'stroke-linejoin': 'round' });
       gWires.append(stubs[id]);
+      const e = p[p.length - 1]; if (id !== 'RMUX') dot(e[0], e[1], '#5b6c99', 5);
     });
-    // internal direct wires
-    const wire = (pts, col, w) => { const e = s('polyline', { points: pts.map(q => q.join(',')).join(' '), fill: 'none', stroke: col || '#2a3658', 'stroke-width': w || 2 }); gWires.append(e); return e; };
-    wire([[580, 96], [596, 96]]); wire([[644, 96], [660, 96]]);
-    wire([[100, 468], [100, 548]]); wire([[310, 468], [310, 486]]); wire([[310, 530], [310, 548]]); wire([[428, 530], [428, 548]]);
-    wire([[160, 443], [200, 443], [200, 520], [509, 520], [509, 548]]); wire([[200, 520], [651, 520], [651, 548]]);
-    wire([[310, 530], [370, 540], [470, 540], [509, 548]]);
-    wire([[230, 656], [230, 676]]); wire([[509, 656], [509, 676]]); wire([[651, 656], [651, 676]]);
-    wire([[485, 468], [485, 486], [470, 500]], '#4a3a66'); wire([[646, 468], [646, 520]], '#4a3a66');
-    wire([[240, 248], [256, 248]]); wire([[406, 248], [420, 248]]); wire([[570, 248], [584, 248]]); wire([[770, 255], [784, 255]]);
-    wire([[485, 300], [485, 418]], '#4a3a66', 2); // ALU function select from decoder
-    // system buses
-    const busLine = (x, col, label) => { const l = s('line', { x1: x, y1: 20, x2: x, y2: 768, stroke: col, 'stroke-width': 7, opacity: .45, 'stroke-linecap': 'round' }); gWires.append(l, s('text', { x: x + 4, y: 776, fill: col, 'font-size': 10, transform: `rotate(-90 ${x + 4} 776)` }, label)); return l; };
-    const abus = busLine(AX, '#ff9f43', 'ADDRESS BUS (8)'), dbus = busLine(DX, '#4f8cff', 'DATA BUS (8)'), cbus = busLine(CX, '#c77dff', 'CONTROL BUS (MEMR MEMW IOR IOW INTA)');
-    wire([[892, 73], [AX, 73]], '#ff9f43', 4); wire([[892, 139], [DX, 139]], '#4f8cff', 4); wire([[770, 214], [CX, 214]], '#c77dff', 3);
-    const busVals = { a: s('text', { x: AX - 8, y: 14, fill: '#ff9f43', 'font-size': 11, class: 'mono', 'text-anchor': 'end' }), d: s('text', { x: DX + 2, y: 14, fill: '#4f8cff', 'font-size': 11, class: 'mono' }), c: s('text', { x: CX + 10, y: 278, fill: '#c77dff', 'font-size': 11, class: 'mono' }) };
-    Object.values(busVals).forEach(t => gWires.append(t));
-    Object.keys(DEV).forEach(id => { const y = devY(id); wire([[AX, y - 14], [1010, y - 14]], '#ff9f43', 2.5); wire([[DX, y], [1010, y]], '#4f8cff', 2.5); wire([[CX, y + 14], [1010, y + 14]], '#c77dff', 2.5); });
-    const irqWire = s('polyline', { points: route('PIC', 'IRQL', 'q').map(q => q.join(',')).join(' '), fill: 'none', stroke: '#ff5d6c', 'stroke-width': 2, 'stroke-dasharray': '5 4' });
-    gWires.append(irqWire, s('text', { x: 1002, y: 262, fill: '#ff5d6c', 'font-size': 10, 'text-anchor': 'end' }, 'IRQ'));
-    wire([[1240, 332], [1258, 332]], '#556', 3); wire([[1240, 450], [1258, 450]], '#556', 3); wire([[1240, 572], [1300, 572]], '#556', 3);
-    wire([[1125, 382], [1125, 398]], '#ff5d6c55', 1); // decorative
+    dot(LX, BY, '#5b6c99', 6);
 
+    // control unit wiring
+    wire(WIRES['IR>DEC']); wire(WIRES['DEC>SEQ']); wire(WIRES['IRQL>SEQ']); wire(WIRES['SEQ>FLAGS']);
+    wire([[658, 290], [658, 206]], CTL); // sequencer drives the control-signal generator
+    wire([[815, 206], [815, 600]], CTL, 2, [[815, BY]]); // control signals choose the ALU operation
+    wire(WIRES['FLAGL>FLAGS'], '#2f6b55', 2, [[370, BY]]); // new flags from the ALU
+    // PC incrementer
+    wire(WIRES['PC>INC']);
+    // ALU wiring
+    wire(WIRES['A>LOGIC']); wire([[270, 724], [510, 724], [510, 740]]); wire([[419, 724], [419, 740]]); dot(270, 724, '#4a5a85', 3.5); dot(419, 724, '#4a5a85', 3.5);
+    wire([[620, 650], [620, 740]]); wire([[620, 661], [310, 661], [310, 740]], null, 2, [[310, 724]]); dot(620, 661, '#4a5a85', 3.5);
+    wire([[848, 650], [848, 672]], CTL); wire([[848, 712], [848, 740]]); // FUNC → carry-in → FA0
+    wire([[760, 650], [760, 692], [680, 692]], CTL); // FUNC → invert B
+    wire(WIRES['LOGIC>RMUX']); wire(WIRES['SHIFT>RMUX']); wire(WIRES['ADDER>RMUX']);
+
+    // system buses (address, data, control)
+    const busLine = (x, y1, col, label) => { const l = s('line', { x1: x, y1, x2: x, y2: 930, stroke: col, 'stroke-width': 7, opacity: .45, 'stroke-linecap': 'round' }); gWires.append(l, s('text', { x: x + 4, y: 926, fill: col, 'font-size': 10, transform: `rotate(-90 ${x + 4} 926)` }, label)); return l; };
+    const abus = busLine(AX, 64, '#ff9f43', 'ADDRESS BUS (8)'), dbus = busLine(DX, 64, '#4f8cff', 'DATA BUS (8)'), cbus = busLine(CX, CTRL_Y, '#c77dff', 'CONTROL BUS (MEMR MEMW IOR IOW INTA)');
+    const marY = C.MAR.y + C.MAR.h / 2, mdrY = C.MDR.y + C.MDR.h / 2, mx = C.MAR.x + C.MAR.w;
+    wire([[mx, marY], [AX, marY]], '#ff9f43', 4); dot(AX, marY, '#ff9f43');
+    wire([[mx, mdrY], [DX, mdrY]], '#4f8cff', 4, [[AX, mdrY]]); dot(DX, mdrY, '#4f8cff');
+    wire([[743, C.CTRL.y], [743, CTRL_Y], [CX, CTRL_Y]], '#c77dff', 3);
+    const busVals = { a: s('text', { x: C.MEM.x, y: 852, fill: '#ff9f43', 'font-size': 12, class: 'mono' }), d: s('text', { x: C.MEM.x, y: 872, fill: '#4f8cff', 'font-size': 12, class: 'mono' }), c: s('text', { x: C.MEM.x, y: 892, fill: '#c77dff', 'font-size': 12, class: 'mono' }) };
+    gWires.append(s('text', { x: C.MEM.x, y: 832, fill: '#7f8fb3', 'font-size': 11, 'font-weight': 700 }, 'SYSTEM BUSES NOW'));
+    Object.values(busVals).forEach(t => gWires.append(t));
+    Object.keys(DEV).forEach(id => { const y = devY(id), dx = C[id].x;
+      wire([[AX, y - 14], [dx, y - 14]], '#ff9f43', 2.5, [[DX, y - 14], [CX, y - 14]]); dot(AX, y - 14, '#ff9f43', 3.5);
+      wire([[DX, y], [dx, y]], '#4f8cff', 2.5, [[CX, y]]); dot(DX, y, '#4f8cff', 3.5);
+      wire([[CX, y + 14], [dx, y + 14]], '#c77dff', 2.5); dot(CX, y + 14, '#c77dff', 3.5); });
+    const irqWire = s('polyline', { points: route('PIC', 'IRQL', 'q').map(q => q.join(',')).join(' '), fill: 'none', stroke: '#ff5d6c', 'stroke-width': 2, 'stroke-dasharray': '5 4' });
+    gWires.append(irqWire, s('text', { x: 548, y: IRQ_Y - 6, fill: '#ff5d6c', 'font-size': 10 }, 'IRQ line from the interrupt controller'));
+    [['KBDC', 'KBD'], ['SCRC', 'SCREEN'], ['MOUSEC', 'MOUSE']].forEach(([a, b]) => { const y = devY(b) < C[a].y + C[a].h ? devY(b) : devY(a); wire([[C[a].x + C[a].w, y], [C[b].x, y]], '#556', 3); });
     // components
     function comp(id, kind) {
       const c = C[id];
@@ -209,9 +279,9 @@
       ibusVal.textContent = iMoves.length ? iMoves.map(m => `${m[0] === 'RMUX' ? 'RES' : m[0]} → ${m[1]} : 0x${hex(m[2])}`).join('   ') : '';
       Object.entries(stubs).forEach(([id, p]) => { const on = iMoves.some(m => m[0] === id || m[1] === id); p.setAttribute('stroke', on ? '#ffc145' : '#33416a'); });
       abus.setAttribute('opacity', info.abus != null ? 1 : .35); dbus.setAttribute('opacity', info.dbus != null ? 1 : .35); cbus.setAttribute('opacity', info.ctrl && info.ctrl.some(c => /MEM|IO|INTA/.test(c)) ? 1 : .35);
-      busVals.a.textContent = info.abus != null ? `A = 0x${hex(info.abus)}${info.io ? ' (port ' + (PORT_NAMES[info.abus] || info.abus) + ')' : ''}` : '';
-      busVals.d.textContent = info.dbus != null ? `D = 0x${hex(info.dbus)} ${bin(info.dbus)}` : '';
-      busVals.c.textContent = (info.ctrl || []).filter(c => /MEM|IO|INTA/.test(c)).join(' ');
+      busVals.a.textContent = 'address: ' + (info.abus != null ? `A = 0x${hex(info.abus)}${info.io ? ' (port ' + (PORT_NAMES[info.abus] || info.abus) + ')' : ''}` : '—');
+      busVals.d.textContent = 'data:    ' + (info.dbus != null ? `D = 0x${hex(info.dbus)} ${bin(info.dbus)}` : '—');
+      busVals.c.textContent = 'control: ' + ((info.ctrl || []).filter(c => /MEM|IO|INTA/.test(c)).join(' ') || '—');
       const pend = M.pending(st);
       irqWire.setAttribute('stroke-width', pend ? 4 : 2); irqWire.setAttribute('opacity', pend ? 1 : .5);
       ['R0', 'R1', 'R2', 'R3'].forEach((id, i) => regView(id, st.R[i], String(st.R[i])));
@@ -286,6 +356,7 @@
       if (!last || !last.info.mv) return;
       last.info.mv.forEach((m, k) => {
         if (m[2] == null || m[0] === m[1]) return;
+        if (m[0] === 'B' && m[1] === 'SHIFT') return; // the shifter only uses A: no B wire to it
         const pts = route(m[0], m[1], m[3] || 'x');
         const col = m[3] === 'a' ? '#ff9f43' : m[3] === 'd' ? '#4f8cff' : m[3] === 'q' ? '#ff5d6c' : '#ffc145';
         const trail = s('polyline', { points: pts.map(q => q.join(',')).join(' '), fill: 'none', stroke: col, 'stroke-width': 3, opacity: .55, 'stroke-dasharray': '6 5', 'marker-end': 'url(#arrA)' });
