@@ -3,7 +3,39 @@
   'use strict';
   const OS = G.OS = G.OS || {};
   OS.sims = [];
-  OS.register = function (sim) { OS.sims.push(sim); };
+  // The categories of the dashboard. A sim must name one of these ids in `cat`.
+  OS.CATS = [
+    ['circuits', 'Digital circuits', 'From gates to flip-flops: the bricks of every CPU'],
+    ['machine', 'The computer & CPU', 'Von Neumann machine, ALU, pipeline, caches, data representation'],
+    ['memory', 'Memory management', 'Process layout, malloc, paging, multi-level page tables, page replacement'],
+    ['proc', 'Processes & scheduling', 'Scheduler, fork/exec, signals, deadlock'],
+    ['sync', 'Concurrency & synchronisation', 'Races, locks, Peterson, condition variables, semaphores, classic problems'],
+    ['linux', 'Linux internals', 'Boot, syscalls, file descriptors & pipes, file systems, disks']
+  ];
+  /* The sim contract (see CONTRIBUTING.md). Every sim must have all of these, including `source`: the reading
+     reference shown under "How it works". A sim that breaks the contract is still listed, but it opens as an
+     error page and OS.registryErrors is non-empty, which makes `node tests/run.js` and the browser tests fail. */
+  OS.SIM_REQUIRED = {
+    id: v => typeof v === 'string' && /^[a-z][a-z0-9]*$/.test(v),
+    cat: v => OS.CATS.some(c => c[0] === v),
+    title: v => typeof v === 'string' && v.length > 2,
+    desc: v => typeof v === 'string' && v.length > 10,
+    theory: v => typeof v === 'string' && v.length > 40,
+    source: v => typeof v === 'string' && /OSTEP|CS:APP|LINFO1252|man7|manual page/.test(v),
+    mount: v => typeof v === 'function'
+  };
+  OS.registryErrors = [];
+  OS.register = function (sim) {
+    const bad = Object.keys(OS.SIM_REQUIRED).filter(k => !OS.SIM_REQUIRED[k](sim[k]));
+    if (OS.sims.some(x => x.id === sim.id)) bad.push('id (duplicate)');
+    ['desc', 'tags', 'source', 'theory', 'title'].forEach(k => { if (/\bTODO\b/.test(sim[k] || '')) bad.push(k + ' (still TODO)'); });
+    if (bad.length) {
+      sim.broken = bad;
+      OS.registryErrors.push(`${sim.id || '(no id)'}: missing or invalid ${bad.join(', ')}`);
+      if (typeof console !== 'undefined') console.error('OS.register: ' + OS.registryErrors[OS.registryErrors.length - 1]);
+    }
+    OS.sims.push(sim);
+  };
 
   // ---------- DOM builders ----------
   function apply(el, attrs) {
@@ -67,7 +99,9 @@
     const side = OS.h('div', { class: 'side' });
     const explain = OS.h('div', { class: 'explain' });
     const theory = OS.h('details', { class: 'theory' }, OS.h('summary', null, 'How it works (theory)'), OS.h('div', { html: sim.theory || '' }));
+    const source = sim.source ? OS.h('p', { class: 'source' }, OS.h('b', null, 'Read more: '), sim.source) : null;
     side.append(explain, theory);
+    if (source) side.append(source);
     const body = OS.h('div', { class: 'simbody' }, stage, side);
     el.append(controls, body);
     el.insertBefore(OS.helpBar(el), body);
@@ -80,14 +114,14 @@
     const p = { frames: [], i: 0, timer: null, speed: 600, render: opts.render, onEnd: opts.onEnd };
     const lbl = OS.h('span', { class: 'counter' }, '0/0');
     const runB = OS.btn('▶ Run', 'Play all remaining steps automatically at the chosen speed. Click again to pause.', () => p.toggle(), 'primary');
+    const firstB = OS.btn('⏮', 'Go back to the very first step.', () => p.go(0));
+    const backB = OS.btn('◀ Back', 'Undo one step: return to the previous state.', () => p.go(p.i - 1));
+    const stepB = OS.btn('Step ▶', 'Advance exactly one step and explain what happened.', () => p.go(p.i + 1));
+    const lastB = OS.btn('⏭', 'Jump to the final state.', () => p.go(p.frames.length - 1));
     const speed = OS.h('input', { type: 'range', min: 50, max: 1500, value: 1550 - p.speed, title: 'Animation speed (right = faster)' });
     speed.addEventListener('input', () => { p.speed = 1550 - (+speed.value); if (p.timer) { p.pause(); p.play(); } });
     const bar = OS.h('div', { class: 'player' },
-      OS.btn('⏮', 'Go back to the very first step.', () => p.go(0)),
-      OS.btn('◀ Back', 'Undo one step: return to the previous state.', () => p.go(p.i - 1)),
-      OS.btn('Step ▶', 'Advance exactly one step and explain what happened.', () => p.go(p.i + 1)),
-      runB,
-      OS.btn('⏭', 'Jump to the final state.', () => p.go(p.frames.length - 1)),
+      firstB, backB, stepB, runB, lastB,
       OS.h('span', { class: 'speedlbl', title: 'Animation speed' }, 'speed', speed), lbl);
     container.appendChild(bar);
     p.load = function (frames, start) { p.pause(); p.frames = frames; p.go(start || 0); };
@@ -95,6 +129,9 @@
       if (!p.frames.length) return;
       p.i = Math.max(0, Math.min(p.frames.length - 1, i));
       lbl.textContent = (p.i + 1) + '/' + p.frames.length;
+      const atEnd = p.i === p.frames.length - 1;
+      stepB.disabled = lastB.disabled = atEnd;
+      firstB.disabled = backB.disabled = p.i === 0;
       p.render(p.frames[p.i], p.i);
       if (p.i === p.frames.length - 1) { p.pause(); if (p.onEnd) p.onEnd(); }
     };

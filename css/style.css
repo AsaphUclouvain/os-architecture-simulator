@@ -101,3 +101,24 @@ svg .mono{font-family:var(--mono)}
 .term{background:#0b0e14;color:#d6deeb;font-family:var(--mono);font-size:13px;padding:10px;border-radius:8px;min-height:200px;white-space:pre-wrap;border:1px solid #2b3245}
 .gantt{display:flex;height:34px;border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:11px}
 .gantt div{display:flex;align-items:center;justify-content:center;border-right:1px solid #0008;color:#fff;overflow:hidden}
+/* shared clean-wiring diagrams (js/diagram.js) */
+.diagram{width:100%;height:auto;display:block;background:#0c111c;border-radius:8px}
+.dscroll{overflow-x:auto;max-width:100%}
+.node rect{transition:fill .2s,stroke .2s}
+.node.lit rect{stroke:#ffd166;stroke-width:3;fill:#2a3352}
+.node.dim{opacity:.45}
+.node.clickable{cursor:pointer}
+.wire.lit .wpath{stroke:#ffd166;filter:drop-shadow(0 0 3px #ffd16688)}
+.token{pointer-events:none;filter:drop-shadow(0 2px 4px #000a)}
+.source{font-size:12px;color:var(--mut);margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.source b{color:var(--text)}
+.codepane{font-family:var(--mono);font-size:12.5px;background:#0d1322;border:1px solid var(--line);border-radius:8px;padding:8px 0;margin:0;white-space:pre;overflow-x:auto}
+.codepane div{padding:1px 10px}
+.codepane .cur{background:#2a3352;box-shadow:inset 3px 0 0 #ffd166}
+.codepane .cur2{background:#1d3a35;box-shadow:inset 3px 0 0 #38c793}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);margin-left:4px}
+.tag.ok{border-color:var(--ok);color:var(--ok)}.tag.bad{border-color:var(--bad);color:var(--bad)}.tag.warn{border-color:var(--warn);color:var(--warn)}
+.simfoot{margin:12px 0 8px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel)}.simfoot summary{cursor:pointer;font-weight:600}
+.mut{color:var(--mut)}
+select{max-width:100%;text-overflow:ellipsis}.field{max-width:100%;min-width:0}.field select{min-width:0;flex:1 1 auto}
+@media (max-width:600px){.group{max-width:100%;flex-wrap:wrap}.field{flex-wrap:wrap}select{max-width:calc(100vw - 48px)}}

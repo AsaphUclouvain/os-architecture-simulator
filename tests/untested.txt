@@ -1,0 +1,27 @@
+# Sims that were written before the template and have no known-answer tests yet.
+# The test run passes while a sim is listed here, and fails for any sim that is neither tested nor listed,
+# so every new sim must come with tests/sims/<id>.test.js. When you add tests for one of these, delete its line.
+gates
+adder
+mux
+srlatch
+register
+counter
+numbers
+alu
+callstack
+pipeline
+cache
+struct
+paging
+pointers
+fork
+ctxswitch
+deadlock
+race
+prodcons
+rw
+philo
+inodes
+syscall
+signals

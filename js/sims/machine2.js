@@ -5,7 +5,9 @@
   const K = OS.Circuit;
 
   // ================= Number representation =================
-  OS.register({ id: 'numbers', cat: 'machine', icon: '🔢', title: 'Bits & numbers: binary, hex, two\'s complement, floats', desc: 'Click bits to flip them and see the same pattern as unsigned, signed (two\'s complement), hex, ASCII, and as an IEEE-754 float.', tags: 'binary hexadecimal two complement signed unsigned float ieee 754 ascii overflow endianness',
+  OS.register({ id: 'numbers',
+    source: 'CS:APP chapter 2 "Representing and Manipulating Information" (§2.1–2.4)',
+    cat: 'machine', icon: '🔢', title: 'Bits & numbers: binary, hex, two\'s complement, floats', desc: 'Click bits to flip them and see the same pattern as unsigned, signed (two\'s complement), hex, ASCII, and as an IEEE-754 float.', tags: 'binary hexadecimal two complement signed unsigned float ieee 754 ascii overflow endianness',
     theory: '<p>Memory only stores bits. <b>What they mean depends on the instruction that reads them</b>: the same byte 0xC8 is 200 unsigned, −56 signed, and the character È in Latin-1.</p><p><b>Two\'s complement</b>: the top bit weighs −2<sup>n−1</sup> instead of +2<sup>n−1</sup>. To negate: invert all bits and add 1. Addition works the same for signed and unsigned, which is why CPUs use it.</p><p><b>IEEE-754 single</b>: 1 sign bit, 8 exponent bits (bias 127), 23 fraction bits: value = (−1)<sup>s</sup> × 1.f × 2<sup>e−127</sup>. 0.1 cannot be represented exactly, which is why 0.1 + 0.2 != 0.3.</p>',
     mount(el) {
       const L = OS.layout(el, this); let width = 8, v = 200, fl = 0.1;
@@ -34,7 +36,9 @@
     } });
 
   // ================= ALU lab =================
-  OS.register({ id: 'alu', cat: 'machine', icon: '🧮', title: 'ALU lab & status flags', desc: 'Feed two bytes to the ALU, pick an operation, and see every unit, the result multiplexer, and how Z, N, C and V are computed. Includes the comparisons used by if/while.', tags: 'alu flags zero negative carry overflow compare jump condition',
+  OS.register({ id: 'alu',
+    source: 'CS:APP §3.5 "Arithmetic and Logical Operations" and §3.6 "Control" (condition codes)',
+    cat: 'machine', icon: '🧮', title: 'ALU lab & status flags', desc: 'Feed two bytes to the ALU, pick an operation, and see every unit, the result multiplexer, and how Z, N, C and V are computed. Includes the comparisons used by if/while.', tags: 'alu flags zero negative carry overflow compare jump condition',
     theory: '<p>The ALU computes all its operations in parallel; the result multiplexer selects one. The flags describe the result: <b>Z</b> = all bits 0, <b>N</b> = bit 7, <b>C</b> = carry out of bit 7 (for SUB/CMP: borrow, i.e. A < B unsigned), <b>V</b> = signed overflow (two positives give a negative or vice versa).</p><p><code>if (a < b)</code> compiles to <code>CMP a, b</code> then a conditional jump: unsigned uses C, signed uses N XOR V.</p>',
     mount(el) {
       const L = OS.layout(el, this); let A = 100, B = 100, op = 'ADD';
@@ -64,7 +68,9 @@
     } });
 
   // ================= Call stack =================
-  OS.register({ id: 'callstack', cat: 'machine', icon: '📚', title: 'Function calls & the stack frame', desc: 'Watch fact(3) run: arguments pushed, return addresses saved, frames created and destroyed, values returned in a register. The classic recursion picture, step by step.', tags: 'stack frame recursion call return address local variables arguments ebp rsp calling convention',
+  OS.register({ id: 'callstack',
+    source: 'CS:APP §3.7 "Procedures"',
+    cat: 'machine', icon: '📚', title: 'Function calls & the stack frame', desc: 'Watch fact(3) run: arguments pushed, return addresses saved, frames created and destroyed, values returned in a register. The classic recursion picture, step by step.', tags: 'stack frame recursion call return address local variables arguments ebp rsp calling convention',
     theory: '<p>Each call creates a <b>stack frame</b>: arguments, the return address (pushed by <code>call</code>), the saved frame pointer and local variables. On x86-64 Linux the first 6 integer arguments go in registers (rdi, rsi, rdx, rcx, r8, r9), the return value in rax, and the stack grows down.</p><p>When a function returns, its frame is popped but the bytes stay in memory: a pointer to a local variable becomes a <b>dangling pointer</b> (the "char * already invalid" case from the course).</p><p>Infinite recursion keeps pushing frames until the stack hits its limit: <b>stack overflow</b> (SIGSEGV, 8 MB default on Linux: <code>ulimit -s</code>).</p>',
     mount(el) {
       const L = OS.layout(el, this); let N = 3;
@@ -106,7 +112,9 @@
     } });
 
   // ================= Pipeline =================
-  OS.register({ id: 'pipeline', cat: 'machine', icon: '🏭', title: '5-stage pipeline & hazards', desc: 'IF → ID → EX → MEM → WB like an assembly line. Toggle forwarding and see data hazards cause stalls, and branches flush instructions.', tags: 'pipeline risc mips hazard stall forwarding bypass branch flush cpi',
+  OS.register({ id: 'pipeline',
+    source: 'CS:APP §4.4 "General Principles of Pipelining" and §4.5 "Pipelined Y86-64 Implementations"',
+    cat: 'machine', icon: '🏭', title: '5-stage pipeline & hazards', desc: 'IF → ID → EX → MEM → WB like an assembly line. Toggle forwarding and see data hazards cause stalls, and branches flush instructions.', tags: 'pipeline risc mips hazard stall forwarding bypass branch flush cpi',
     theory: '<p>A pipelined CPU overlaps instructions: while one is executing, the next is decoded and the one after is fetched. Ideally one instruction finishes per cycle (CPI = 1).</p><p><b>Data hazard</b>: an instruction needs a result that is not written back yet. Without forwarding it must <b>stall</b> until WB; with <b>forwarding</b> the ALU result is sent directly to the next EX stage. A load followed immediately by a use still needs 1 stall (load-use hazard).</p><p><b>Control hazard</b>: a taken branch is only known in EX, so the 2 instructions fetched after it are <b>flushed</b>. Real CPUs predict branches to avoid this.</p><p>The SIM-8 machine is <i>not</i> pipelined: it does one micro-step at a time.</p>',
     mount(el) {
       const L = OS.layout(el, this); let fwd = true;
@@ -170,7 +178,9 @@
     } });
 
   // ================= Cache =================
-  OS.register({ id: 'cache', cat: 'machine', icon: '⚡', title: 'CPU cache: hits, misses & mapping', desc: 'Split each address into tag | index | offset, find the set, and see hits, misses and LRU evictions. Compare direct-mapped and set-associative caches on real access patterns.', tags: 'cache line block tag index offset direct mapped set associative lru hit miss locality',
+  OS.register({ id: 'cache',
+    source: 'CS:APP §6.4 "Cache Memories"; LINFO1252 Leçon 4 "structure des ordinateurs"',
+    cat: 'machine', icon: '⚡', title: 'CPU cache: hits, misses & mapping', desc: 'Split each address into tag | index | offset, find the set, and see hits, misses and LRU evictions. Compare direct-mapped and set-associative caches on real access patterns.', tags: 'cache line block tag index offset direct mapped set associative lru hit miss locality',
     theory: '<p>RAM is ~100× slower than the CPU, so recently used <b>lines</b> (blocks, e.g. 64 bytes) are kept in a small fast SRAM cache. An address is split into <b>tag | index | offset</b>: the index selects a set, the tag identifies which block is there, the offset selects the byte in the line.</p><p><b>Direct-mapped</b>: 1 line per set, conflicts when two blocks share an index. <b>N-way set-associative</b>: N lines per set, with a replacement policy (LRU).</p><p>Programs are fast thanks to <b>locality</b>: temporal (reuse the same data) and spatial (use neighbours, e.g. iterating an array row by row, not column by column).</p>',
     mount(el) {
       const L = OS.layout(el, this); let lineB = 4, sets = 4, ways = 1;
@@ -208,7 +218,9 @@
     } });
 
   // ================= Struct layout & alignment =================
-  OS.register({ id: 'struct', cat: 'machine', icon: '🧱', title: 'Structs, alignment, padding & endianness', desc: 'Type a C struct and see how the compiler lays it out byte by byte on x86-64: alignment rules, padding holes, sizeof, and little-endian byte order.', tags: 'struct sizeof alignment padding endianness little endian pointer 64 bit',
+  OS.register({ id: 'struct',
+    source: 'CS:APP §3.9 "Heterogeneous Data Structures" (structures, data alignment); LINFO1252 Leçon 3 "Gestion de la mémoire"',
+    cat: 'machine', icon: '🧱', title: 'Structs, alignment, padding & endianness', desc: 'Type a C struct and see how the compiler lays it out byte by byte on x86-64: alignment rules, padding holes, sizeof, and little-endian byte order.', tags: 'struct sizeof alignment padding endianness little endian pointer 64 bit',
     theory: '<p>On x86-64 Linux (System V ABI), each type must start at an address multiple of its alignment: char 1, short 2, int 4, long/pointer/double 8. The compiler inserts <b>padding</b> between fields, and at the end so that arrays of the struct stay aligned. sizeof includes the padding.</p><p>Reordering fields from largest to smallest alignment usually removes holes. The course\'s malloc rounds sizes to 8 or 16 for the same reason.</p><p><b>Little-endian</b>: the least significant byte is stored at the lowest address.</p>',
     mount(el) {
       const L = OS.layout(el, this);

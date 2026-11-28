@@ -2,14 +2,7 @@
 (function () {
   'use strict';
   const { h, clear } = OS;
-  const CATS = [
-    ['circuits', 'Digital circuits', 'From gates to flip-flops: the bricks of every CPU'],
-    ['machine', 'The computer & CPU', 'Von Neumann machine, ALU, pipeline, caches, data representation'],
-    ['memory', 'Memory management', 'Process layout, malloc, paging, virtual memory'],
-    ['proc', 'Processes & scheduling', 'Scheduler, fork/exec, signals, deadlock'],
-    ['sync', 'Concurrency & synchronisation', 'Races, locks, semaphores, classic problems'],
-    ['linux', 'Linux internals', 'Boot, syscalls, shell & terminal, file systems, disks']
-  ];
+  const CATS = OS.CATS;
   let current = null;
   const app = document.getElementById('app');
 
@@ -21,7 +14,12 @@
       h('p', null, OS.sims.length + ' interactive simulations — from a single logic gate to a Linux shell pipeline. Click a card to open it. Every button explains itself when you hover it.'), q));
     const cards = [];
     CATS.forEach(([id, name, sub]) => {
-      const list = OS.sims.filter(s => s.cat === id);
+      const list = OS.sims.filter(s => s.cat === id && !s.after);
+      // a sim registered with after: '<id>' is shown right after that sim (after: '^' puts it first in its category)
+      OS.sims.filter(s => s.cat === id && s.after).forEach(s => {
+        const k = s.after === '^' ? -1 : list.findIndex(x => x.id === s.after);
+        list.splice(s.after === '^' ? 0 : k < 0 ? list.length : k + 1, 0, s);
+      });
       if (!list.length) return;
       const grid = h('div', { class: 'grid' });
       list.forEach(s => {
@@ -43,8 +41,19 @@
     app.append(h('div', { class: 'simhead' },
       h('a', { class: 'back', href: '#/', title: 'Back to the board of simulations', 'data-help': 'Back to the board' }, '← Board'),
       h('span', { class: 'icon' }, sim.icon || ''), h('h2', null, sim.title), h('p', null, sim.desc)), host);
+    if (sim.broken) {
+      host.append(h('pre', { class: 'err' }, 'This simulation breaks the sim contract (CONTRIBUTING.md): missing or invalid ' +
+        sim.broken.join(', ') + '.'));
+      return;
+    }
     try { current = sim.mount(host) || null; }
     catch (e) { host.append(h('pre', { class: 'err' }, 'Error: ' + e.message + '\n' + e.stack)); console.error(e); }
+    // Sims with their own layout (not OS.layout) still get the theory and the reading reference, at the bottom.
+    if (!host.querySelector('.source')) {
+      const th = h('div', { class: 'theory' }); th.innerHTML = sim.theory;
+      host.append(h('details', { class: 'simfoot' }, h('summary', null, 'How it works'), th),
+        h('p', { class: 'source' }, h('b', null, 'Read more: '), sim.source));
+    }
     window.scrollTo(0, 0);
   }
 

@@ -1,4 +1,4 @@
-/* linux.js — file descriptors & pipes, inodes & links, system calls vs library calls, signals */
+/* linux.js — inodes & links, system calls vs library calls, signals (file descriptors & pipes are in js/views/pipes.js) */
 (function () {
   'use strict';
   const { h, clear } = OS;
@@ -11,40 +11,10 @@
   };
   const code = (lines, cur) => h('div', { class: 'asm', style: { minWidth: '300px' } }, lines.map((l, i) => h('div', { class: i === cur ? 'cur' : '' }, l || ' ')));
 
-  // ================= File descriptors & pipes =================
-  OS.register({ id: 'pipes', cat: 'linux', icon: '🚰', title: 'File descriptors, dup2 & pipes', desc: 'How the shell runs ls | wc -l: each process\'s file descriptor table, the kernel\'s open file table, pipe(), fork(), dup2() and close(), step by step.', tags: 'file descriptor fd table open file pipe dup2 redirection stdin stdout stderr shell',
-    theory: '<p>Each process has a <b>file descriptor table</b>: small integers pointing to entries of the kernel\'s <b>open file table</b> (which holds the offset and mode) that point to inodes. 0 = stdin, 1 = stdout, 2 = stderr. fork copies the table: parent and child share the same open files.</p><p><code>pipe(fd)</code> creates a kernel buffer with a read end fd[0] and a write end fd[1]. <code>dup2(old, new)</code> makes <i>new</i> point where <i>old</i> points: that is how <code>&gt;</code> and <code>|</code> are implemented. <b>Close the unused ends</b>: a reader only gets EOF when <i>every</i> write end is closed.</p>',
-    mount(el) {
-      const C = ['int fd[2];', 'pipe(fd);                    // fd[0]=3 read, fd[1]=4 write', 'if (fork() == 0) {           // child 1: ls', '    dup2(fd[1], 1);          // stdout -> pipe', '    close(fd[0]); close(fd[1]);', '    execlp("ls", "ls", NULL);', '}', 'if (fork() == 0) {           // child 2: wc -l', '    dup2(fd[0], 0);          // stdin <- pipe', '    close(fd[0]); close(fd[1]);', '    execlp("wc", "wc", "-l", NULL);', '}', 'close(fd[0]); close(fd[1]);  // parent', 'wait(NULL); wait(NULL);'];
-      const T = 'terminal', base = { 0: T, 1: T, 2: T };
-      const st = (line, msg, procs, pipe) => ({ line, msg, procs, pipe });
-      const sh = (x) => Object.assign({}, base, x || {});
-      const steps = [
-        st(0, 'The shell (PID 100) has the 3 standard descriptors, all pointing to the terminal.', { 'shell 100': sh() }, null),
-        st(1, '<b>pipe(fd)</b>: the kernel creates a pipe buffer (64 KiB on Linux) and returns the two lowest free descriptors: 3 = read end, 4 = write end.', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }) }, { data: '', writers: 1, readers: 1 }),
-        st(2, '<b>fork</b>: child 101 gets a copy of the descriptor table. Both point to the same pipe (reference counts: 2 writers, 2 readers).', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'child 101': sh({ 3: 'pipe:read', 4: 'pipe:write' }) }, { data: '', writers: 2, readers: 2 }),
-        st(3, '<b>dup2(4, 1)</b> in child 101: descriptor 1 now points to the pipe write end. Anything ls prints with printf/write(1, …) goes into the pipe.', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'child 101': sh({ 1: 'pipe:write', 3: 'pipe:read', 4: 'pipe:write' }) }, { data: '', writers: 3, readers: 2 }),
-        st(4, 'Child 101 closes 3 and 4: it only keeps the write end on fd 1.', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'child 101': sh({ 1: 'pipe:write' }) }, { data: '', writers: 2, readers: 1 }),
-        st(5, '<b>exec ls</b>: the program is replaced, the descriptor table is kept. ls writes "a.c\\nb.c\\nMakefile\\n" to fd 1 → into the pipe.', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'ls 101': sh({ 1: 'pipe:write' }) }, { data: 'a.c\nb.c\nMakefile\n', writers: 2, readers: 1 }),
-        st(7, 'Second <b>fork</b>: child 102 copies the shell\'s table (with 3 and 4).', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'ls 101': sh({ 1: 'pipe:write' }), 'child 102': sh({ 3: 'pipe:read', 4: 'pipe:write' }) }, { data: 'a.c\nb.c\nMakefile\n', writers: 3, readers: 2 }),
-        st(8, '<b>dup2(3, 0)</b>: stdin of 102 is now the pipe read end.', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'ls 101': sh({ 1: 'pipe:write' }), 'child 102': sh({ 0: 'pipe:read', 3: 'pipe:read', 4: 'pipe:write' }) }, { data: 'a.c\nb.c\nMakefile\n', writers: 3, readers: 3 }),
-        st(9, 'Child 102 closes 3 and 4. <b>Important</b>: if it kept fd 4 (a write end), wc would never see EOF, because it would be waiting for itself!', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'ls 101': sh({ 1: 'pipe:write' }), 'child 102': sh({ 0: 'pipe:read' }) }, { data: 'a.c\nb.c\nMakefile\n', writers: 2, readers: 2 }),
-        st(10, '<b>exec wc -l</b>: wc reads fd 0 → the pipe. It consumes the 3 lines.', { 'shell 100': sh({ 3: 'pipe:read', 4: 'pipe:write' }), 'ls 101': sh({ 1: 'pipe:write' }), 'wc 102': sh({ 0: 'pipe:read' }) }, { data: '', writers: 2, readers: 2 }),
-        st(12, 'The parent closes both ends. ls has exited too (its fd 1 was closed on exit). Now <b>0 write ends</b> remain.', { 'shell 100': sh(), 'wc 102': sh({ 0: 'pipe:read' }) }, { data: '', writers: 0, readers: 1 }),
-        st(13, 'With no writer left, wc\'s next read() returns 0 = <b>EOF</b>. wc prints 3 on fd 1 (the terminal) and exits. The shell reaps both children.', { 'shell 100': sh() }, null)
-      ];
-      stepper(el, this, { 'ls | wc -l': { steps } }, (L, sc, f) => {
-        clear(L.stage);
-        const col = v => v === T ? '#22365e' : /write/.test(v) ? '#7a3a1c' : '#1f5c45';
-        const tables = Object.entries(f.procs).map(([n, t]) => h('div', { class: 'box', style: { minWidth: '170px' } }, h('h5', null, n), OS.table(['fd', 'points to'], Object.entries(t).map(([k, v]) => [k, v]), (ri, ci, c) => ci === 1 ? '' : ''), h('div', { style: { marginTop: '4px' } }, Object.entries(t).map(([k, v]) => h('span', { class: 'pill', style: { background: col(v), marginRight: '3px' } }, k + '→' + v.replace('pipe:', ''))))));
-        const pipe = f.pipe ? h('div', { class: 'box', style: { borderColor: '#ffc145' } }, h('h5', null, 'Kernel pipe buffer'), h('pre', { class: 'mono', style: { minHeight: '60px', background: '#0c111c', padding: '6px', borderRadius: '6px', margin: 0 } }, f.pipe.data || '(empty)'), h('div', { class: 'mono' }, `write ends open: ${f.pipe.writers}`), h('div', { class: 'mono' }, `read ends open: ${f.pipe.readers}`)) : h('div', { class: 'box' }, h('h5', null, 'Kernel pipe buffer'), 'none');
-        L.stage.append(h('div', { class: 'row' }, code(C, f.line), h('div', { class: 'col' }, h('div', { class: 'row' }, tables), pipe)));
-        OS.msg(L.explain, 'Line ' + (f.line + 1), f.msg);
-      });
-    } });
-
   // ================= inodes & links =================
-  OS.register({ id: 'inodes', cat: 'linux', icon: '📁', title: 'Filesystem: directories, inodes, hard & symbolic links', desc: 'A directory is a table name → inode number. Create files, hard links and symlinks, delete names, and watch link counts, data blocks and dangling symlinks.', tags: 'inode directory hard link symbolic link ln unlink link count data blocks filesystem ext4 rm',
+  OS.register({ id: 'inodes',
+    source: 'OSTEP ch. 39 "Interlude: Files and Directories" and ch. 40 "File System Implementation"',
+    cat: 'linux', icon: '📁', title: 'Filesystem: directories, inodes, hard & symbolic links', desc: 'A directory is a table name → inode number. Create files, hard links and symlinks, delete names, and watch link counts, data blocks and dangling symlinks.', tags: 'inode directory hard link symbolic link ln unlink link count data blocks filesystem ext4 rm',
     theory: '<p>A file\'s metadata (size, owner, permissions, timestamps, pointers to data blocks, <b>link count</b>) lives in its <b>inode</b>. The <b>name</b> is not in the inode: a directory is just a list of (name, inode number) entries.</p><p>A <b>hard link</b> (<code>ln a b</code>) adds a second name for the same inode (link count + 1). <code>rm</code> calls <code>unlink</code>: it removes a name and decrements the count; the data is freed only when the count reaches 0 <i>and</i> no process has the file open.</p><p>A <b>symbolic link</b> (<code>ln -s</code>) is a separate small file containing a path. If the target is removed, the symlink is <b>dangling</b>.</p>',
     mount(el) {
       const S = (dir, ino, line, msg) => ({ dir, ino, line, msg });
@@ -70,7 +40,9 @@
     } });
 
   // ================= syscalls =================
-  OS.register({ id: 'syscall', cat: 'linux', icon: '📞', title: 'Library call vs system call', desc: 'Follow printf and malloc from your code through libc into the kernel and back: buffering, the syscall instruction, the mode switch, and what strace would show.', tags: 'system call syscall library function libc printf write malloc brk mmap strace user mode kernel mode trap',
+  OS.register({ id: 'syscall',
+    source: 'OSTEP ch. 6 "Mechanism: Limited Direct Execution"; CS:APP §8.1 "Exceptions" (system calls); LINFO1252 Leçon 3',
+    cat: 'linux', icon: '📞', title: 'Library call vs system call', desc: 'Follow printf and malloc from your code through libc into the kernel and back: buffering, the syscall instruction, the mode switch, and what strace would show.', tags: 'system call syscall library function libc printf write malloc brk mmap strace user mode kernel mode trap',
     theory: '<p>A <b>library function</b> (printf, malloc, strlen) is ordinary code in libc running in user mode. A <b>system call</b> (write, read, brk, mmap, fork) asks the kernel to do something privileged: the <code>syscall</code> instruction switches to kernel mode and jumps to the kernel\'s entry point; the syscall number goes in rax, the arguments in rdi, rsi, rdx…</p><p>printf formats into a buffer in user space and only calls <code>write</code> when the buffer is full, on a newline (if stdout is a terminal) or on exit. malloc only calls <code>brk</code>/<code>mmap</code> when its heap is exhausted. <code>strace ./prog</code> shows only system calls; <code>ltrace</code> shows library calls.</p>',
     mount(el) {
       const C = ['int main() {', '    char *p = malloc(100);', '    char *q = malloc(50);', '    printf("x=%d ", 42);', '    printf("done\\n");', '    free(p);', '    return 0;', '}'];
@@ -96,7 +68,9 @@
     } });
 
   // ================= signals =================
-  OS.register({ id: 'signals', cat: 'linux', icon: '🚨', title: 'Signals: SIGINT, SIGSEGV, SIGCHLD & handlers', desc: 'Send signals to a process and see the pending/blocked masks, the default action or the installed handler, and how the kernel delivers a signal on return to user mode.', tags: 'signal sigint sigterm sigkill sigsegv sigchld handler sigaction mask pending kill ctrl c',
+  OS.register({ id: 'signals',
+    source: 'CS:APP §8.5 "Signals"',
+    cat: 'linux', icon: '🚨', title: 'Signals: SIGINT, SIGSEGV, SIGCHLD & handlers', desc: 'Send signals to a process and see the pending/blocked masks, the default action or the installed handler, and how the kernel delivers a signal on return to user mode.', tags: 'signal sigint sigterm sigkill sigsegv sigchld handler sigaction mask pending kill ctrl c',
     theory: '<p>A signal is an asynchronous notification sent by the kernel or another process (<code>kill(pid, sig)</code>). The kernel sets a bit in the process\'s <b>pending</b> set; when the process next returns to user mode and the signal is not <b>blocked</b>, it is delivered: default action (terminate, core dump, ignore, stop) or the handler installed with <code>sigaction</code>.</p><p>Ctrl-C sends SIGINT; an invalid memory access raises SIGSEGV; a child\'s death sends SIGCHLD to the parent. <b>SIGKILL and SIGSTOP cannot be caught or blocked.</b> Handlers should only call async-signal-safe functions (no printf/malloc).</p>',
     mount(el) {
       const L = OS.layout(el, this);

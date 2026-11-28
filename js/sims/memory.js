@@ -1,85 +1,12 @@
-/* memory.js — malloc allocator, paging & TLB, page replacement, pointer lifetimes */
+/* memory.js — paging & TLB, pointer lifetimes (malloc and page replacement are in js/views/) */
 (function () {
   'use strict';
   const { h, s, clear, hex, bin } = OS;
 
-  // ================= malloc =================
-  OS.register({ id: 'malloc', cat: 'memory', featured: true, icon: '🧰', title: 'malloc & free: a heap allocator', desc: 'An implicit free list with 8-byte headers: first fit, next fit, best fit, splitting, coalescing, sbrk when the heap is full, and fragmentation measured live.', tags: 'malloc free heap allocator first fit best fit next fit header coalescing fragmentation sbrk brk',
-    theory: '<p>malloc manages a region of the heap obtained from the kernel with <code>sbrk</code>/<code>brk</code> (or <code>mmap</code> for big blocks). Each block starts with a <b>header</b> holding its size and an allocated bit (the low bit is free because sizes are multiples of 8).</p><p><b>First fit</b> takes the first free block large enough; <b>next fit</b> continues from where the last search stopped; <b>best fit</b> takes the smallest block that fits (less waste, slower search). A block bigger than needed is <b>split</b>. On free, adjacent free blocks are <b>coalesced</b> so that large requests can still succeed.</p><p><b>Internal fragmentation</b>: wasted bytes inside allocated blocks (header + rounding). <b>External fragmentation</b>: enough free bytes in total, but no single free block is large enough.</p><p>malloc is a <i>library function</i> (libc), not a system call. It only calls the kernel (sbrk) when it needs more heap.</p>',
-    mount(el) {
-      const L = OS.layout(el, this); const HDR = 8, ALIGN = 8, INIT = 128, MAXH = 384;
-      let policy = 'first', ops = 'a=malloc(20)\nb=malloc(40)\nc=malloc(12)\nfree(b)\nd=malloc(16)\ne=malloc(30)\nfree(a)\nfree(c)\nf=malloc(60)\ng=malloc(100)';
-      const ta = h('textarea', { class: 'code', style: { minHeight: '210px', width: '200px' } }); ta.value = ops;
-      const pSel = OS.select([['first', 'first fit'], ['next', 'next fit'], ['best', 'best fit'], ['worst', 'worst fit']], 'first', () => { policy = pSel.value; gen(); });
-      const P = OS.Player(L.controls, { render: rf });
-      const qIn = OS.input('24', { style: { width: '60px' } });
-      L.controls.append(h('div', { class: 'group' }, OS.field('policy', pSel, 'How malloc chooses a free block'), OS.btn('Replay script', 'Run the script on the left from an empty heap', gen, 'primary')), h('div', { class: 'group' }, OS.field('malloc(', qIn), OS.btn('add malloc', 'Append a malloc of this size to the script and replay', () => { const used = new Set(ta.value.match(/^\w+(?==)/gm) || []); let n = 'p'; for (const c of 'abcdefghijklmnopqrstuvwxyz') if (!used.has(c)) { n = c; break; } ta.value += `\n${n}=malloc(${+qIn.value || 1})`; gen(true); })));
-      const live = h('div', { class: 'row' });
-      function gen(toEnd) {
-        let heap = [{ start: 0, size: INIT, free: true }], brk = INIT, rover = 0, sbrks = 0; const vars = {}; const frames = [];
-        const snap = (msg, hl, extra) => frames.push(Object.assign({ heap: JSON.parse(JSON.stringify(heap)), brk, msg, hl, vars: Object.assign({}, vars), sbrks }, extra || {}));
-        snap(`Empty heap: malloc obtained ${INIT} bytes with sbrk(${INIT}). It is one big free block.`);
-        ta.value.split('\n').map(l => l.trim()).filter(Boolean).forEach(line => {
-          let m;
-          if ((m = line.match(/^(\w+)\s*=\s*malloc\((\d+)\)/))) {
-            const name = m[1], req = +m[2], need = Math.ceil((req + HDR) / ALIGN) * ALIGN;
-            const cand = heap.map((b, i) => [b, i]).filter(([b]) => b.free && b.size >= need);
-            let pick = null, scanned = [];
-            if (policy === 'first') { for (const [b, i] of heap.map((b, i) => [b, i])) { scanned.push(i); if (b.free && b.size >= need) { pick = i; break; } } }
-            else if (policy === 'next') { const n = heap.length; let st = heap.findIndex(b => b.start >= rover); if (st < 0) st = 0; for (let k = 0; k < n; k++) { const i = (st + k) % n; scanned.push(i); if (heap[i].free && heap[i].size >= need) { pick = i; break; } } }
-            else { scanned = heap.map((_, i) => i); if (cand.length) pick = cand.reduce((a, c) => (policy === 'best' ? c[0].size < a[0].size : c[0].size > a[0].size) ? c : a)[1]; }
-            snap(`<b>${line}</b>: request ${req} B + ${HDR} B header, rounded to a multiple of ${ALIGN} → block of <b>${need} B</b>. ${policy} fit scans the blocks: ${scanned.map(i => heap[i].start).join(', ')}.`, { scan: scanned, pick, need });
-            if (pick == null) {
-              const last = heap[heap.length - 1]; const extend = need - (last.free ? last.size : 0); const inc = Math.ceil(extend / 64) * 64;
-              if (brk + inc > MAXH) { snap(`No free block is large enough and sbrk would exceed the heap limit: <b>malloc returns NULL</b>. Always check the return value of malloc!`, { fail: true }); vars[name] = null; return; }
-              brk += inc; sbrks++;
-              if (last.free) last.size += inc; else heap.push({ start: brk - inc, size: inc, free: true });
-              pick = heap.length - 1;
-              snap(`No free block fits. malloc asks the <b>kernel</b> for more memory: <code>sbrk(${inc})</code> moves the program break from ${brk - inc} to ${brk}. This is the only moment malloc makes a system call.`, { sbrk: true });
-            }
-            const b = heap[pick];
-            if (b.size - need >= HDR + ALIGN) { heap.splice(pick + 1, 0, { start: b.start + need, size: b.size - need, free: true }); b.size = need; }
-            b.free = false; b.name = name; b.req = req; rover = b.start + b.size; vars[name] = b.start + HDR;
-            snap(`Block at ${b.start} is now allocated (${b.size} B${b.size > need ? `, the remainder was too small to split, ${b.size - need} B extra` : ''}). The header stores size ${b.size} | alloc bit 1 = 0x${hex(b.size | 1)}. malloc returns the address <b>after</b> the header: ${name} = heap+${b.start + HDR}. Internal waste: ${b.size - req} B.`, { pick });
-          } else if ((m = line.match(/^free\((\w+)\)/))) {
-            const name = m[1]; const i = heap.findIndex(b => !b.free && b.name === name);
-            if (i < 0) { snap(`<b>${line}</b>: ${name} is not an allocated block! ${vars[name] === undefined ? 'It was never allocated.' : 'It was already freed: <b>double free</b> → undefined behaviour (glibc aborts with "free(): double free detected").'}`, { fail: true }); return; }
-            heap[i].free = true; delete heap[i].name;
-            snap(`<b>${line}</b>: the alloc bit in the header at ${heap[i].start} is cleared. Note: ${name} still holds the address ${vars[name]}: it is now a <b>dangling pointer</b>.`, { pick: i });
-            let merged = [];
-            if (heap[i + 1] && heap[i + 1].free) { merged.push('next'); heap[i].size += heap[i + 1].size; heap.splice(i + 1, 1); }
-            if (heap[i - 1] && heap[i - 1].free) { merged.push('previous'); heap[i - 1].size += heap[i].size; heap.splice(i, 1); }
-            if (merged.length) snap(`<b>Coalescing</b> with the ${merged.join(' and ')} free block(s): one larger free block avoids external fragmentation.`, { pick: merged.includes('previous') ? i - 1 : i });
-          }
-        });
-        P.load(frames, toEnd ? frames.length - 1 : 0);
-      }
-      function rf(f) {
-        clear(L.stage);
-        const W = 900, scale = W / MAXH;
-        const sv = s('svg', { viewBox: `0 0 ${W + 20} 150`, style: { width: '100%', background: '#0c111c', borderRadius: '8px' } });
-        f.heap.forEach((b, i) => {
-          const x = 10 + b.start * scale, w = b.size * scale; const hl = f.hl && (f.hl.pick === i), sc = f.hl && f.hl.scan && f.hl.scan.includes(i);
-          const col = b.free ? '#1d3b2c' : OS.palette[(b.name.charCodeAt(0) - 97) % 12];
-          sv.append(s('rect', { x, y: 30, width: w - 1, height: 70, fill: col, stroke: hl ? '#ffc145' : sc ? '#7fb0ff' : '#0008', 'stroke-width': hl ? 3 : sc ? 2 : 1, rx: 3 }));
-          sv.append(s('rect', { x, y: 30, width: HDR * scale - 1, height: 70, fill: '#00000066' }));
-          if (!b.free && b.req != null) { const used = (HDR + b.req) * scale; sv.append(s('rect', { x: x + used, y: 30, width: Math.max(0, w - used - 1), height: 70, fill: 'url(#hatch)' })); }
-          sv.append(s('text', { x: x + w / 2, y: 62, 'text-anchor': 'middle', fill: '#fff', 'font-size': 12, 'font-weight': 700 }, b.free ? 'free' : b.name), s('text', { x: x + w / 2, y: 80, 'text-anchor': 'middle', fill: '#ffffffaa', 'font-size': 10, class: 'mono' }, b.size + 'B'), s('text', { x: x + 2, y: 116, fill: '#8fa3c9', 'font-size': 9, class: 'mono' }, b.start));
-        });
-        sv.prepend(s('defs', null, s('pattern', { id: 'hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, s('rect', { width: 3, height: 6, fill: '#00000077' }))));
-        const bx = 10 + f.brk * scale; sv.append(s('line', { x1: bx, y1: 18, x2: bx, y2: 112, stroke: '#ffc145', 'stroke-width': 2, 'stroke-dasharray': '4 3' }), s('text', { x: bx > W - 80 ? bx - 4 : bx + 4, y: 16, fill: '#ffc145', 'font-size': 11, 'text-anchor': bx > W - 80 ? 'end' : 'start' }, 'brk = ' + f.brk), s('text', { x: 10, y: 16, fill: '#8fa3c9', 'font-size': 11 }, 'heap start'), s('rect', { x: bx, y: 30, width: Math.max(0, W + 10 - bx), height: 70, fill: '#141b2b' }), (W + 10 - bx > 120 ? s('text', { x: (bx + W) / 2, y: 70, fill: '#4a5675', 'text-anchor': 'middle', 'font-size': 11 }, 'unmapped (needs sbrk)') : null));
-        sv.append(s('text', { x: 10, y: 140, fill: '#8fa3c9', 'font-size': 10 }, 'dark strip = 8-byte header · hatched = internal fragmentation (padding inside the block) · blue outline = blocks scanned · yellow = chosen'));
-        const free = f.heap.filter(b => b.free), freeT = free.reduce((a, b) => a + b.size, 0), big = Math.max(0, ...free.map(b => b.size)), alloc = f.heap.filter(b => !b.free), inner = alloc.reduce((a, b) => a + b.size - b.req, 0), used = alloc.reduce((a, b) => a + b.req, 0);
-        L.stage.append(h('div', { class: 'row' }, ta, h('div', { style: { flex: 1, minWidth: '600px' } }, sv,
-          h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'pill' }, `heap size ${f.brk} B (${f.sbrks} sbrk call${f.sbrks === 1 ? '' : 's'} after the first)`), h('span', { class: 'pill' }, `payload ${used} B`), h('span', { class: 'pill' }, `internal frag. ${inner} B`), h('span', { class: 'pill' }, `free ${freeT} B in ${free.length} block(s)`), h('span', { class: 'pill' }, `largest free ${big} B`), h('span', { class: 'pill' }, `external frag. ${freeT ? Math.round(100 * (1 - big / freeT)) : 0}%`)),
-          h('div', { class: 'row', style: { marginTop: '8px' } }, h('div', { class: 'box' }, h('h5', null, 'Pointers held by the program'), OS.table(['var', 'address', 'state'], Object.entries(f.vars).map(([k, v]) => [k, v == null ? 'NULL' : 'heap+' + v, v == null ? 'malloc failed' : f.heap.some(b => !b.free && b.name === k) ? 'valid' : 'dangling (freed)']), (ri, ci, c) => c === 'valid' ? 'hit' : /dangling|failed/.test(c) ? 'miss' : '')), h('div', { class: 'box' }, h('h5', null, 'Block list (headers)'), OS.table(['start', 'header', 'size', 'alloc'], f.heap.map(b => [b.start, '0x' + hex(b.size | (b.free ? 0 : 1), 3), b.size, b.free ? 0 : 1])))))));
-        OS.msg(L.explain, 'Heap allocator', f.msg);
-      }
-      gen();
-    } });
-
   // ================= Paging & TLB =================
-  OS.register({ id: 'paging', cat: 'memory', featured: true, icon: '🗺️', title: 'Virtual memory: paging, page table & TLB', desc: 'Translate virtual addresses step by step: split into page number and offset, check the TLB, walk the page table, handle page faults, and see the physical frame.', tags: 'virtual memory paging page table tlb page fault mmu frame translation present bit',
+  OS.register({ id: 'paging',
+    source: 'OSTEP ch. 18 "Paging: Introduction" and ch. 19 "Paging: Faster Translations (TLBs)"; CS:APP §9.6 "Address Translation"',
+    cat: 'memory', featured: true, icon: '🗺️', title: 'Virtual memory: paging, page table & TLB', desc: 'Translate virtual addresses step by step: split into page number and offset, check the TLB, walk the page table, handle page faults, and see the physical frame.', tags: 'virtual memory paging page table tlb page fault mmu frame translation present bit',
     theory: '<p>Every process sees its own <b>virtual address space</b>. The MMU translates each address: <b>virtual page number (VPN) | offset</b>. The page table maps VPN → physical frame number (PFN) with permission bits (present, writable, user).</p><p>Walking the page table costs memory accesses, so recent translations are cached in the <b>TLB</b>. A TLB hit translates in ~1 cycle.</p><p>If the present bit is 0, the MMU raises a <b>page fault</b>: the kernel loads the page from disk (or allocates a zero page), updates the table, and restarts the instruction. An access outside any mapping is a <b>segmentation fault</b>.</p><p>Here: 16-bit virtual addresses, 256-byte pages → 8-bit VPN, 8-bit offset, 8 physical frames. Linux x86-64 uses 4 KiB pages and a 4-level table.</p>',
     mount(el) {
       const L = OS.layout(el, this);
@@ -125,57 +52,10 @@
       gen();
     } });
 
-  // ================= Page replacement =================
-  OS.register({ id: 'pagerepl', cat: 'memory', icon: '🔄', title: 'Page replacement: FIFO, LRU, OPT, Clock', desc: 'Run a reference string against a few frames and compare algorithms side by side: hits, faults, the victim chosen each time, and Belady\'s anomaly.', tags: 'page replacement fifo lru optimal clock second chance belady anomaly working set thrashing',
-    theory: '<p>When memory is full and a page fault occurs, the kernel must evict a page. <b>OPT</b> (Belady) evicts the page used farthest in the future: optimal but impossible in practice (it is the benchmark). <b>FIFO</b> evicts the oldest loaded page; it can suffer <b>Belady\'s anomaly</b> (more frames → more faults: try 1 2 3 4 1 2 5 1 2 3 4 5 with 3 then 4 frames). <b>LRU</b> evicts the least recently used page. <b>Clock</b> (second chance) approximates LRU with one reference bit per page, which the hardware sets on access; Linux uses a variant with active/inactive lists.</p><p>If the working set of the processes does not fit in memory, the system spends its time paging: <b>thrashing</b>.</p>',
-    mount(el) {
-      const L = OS.layout(el, this);
-      const refIn = OS.input('7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1', { style: { width: '340px' } });
-      const nIn = OS.input('3', { type: 'number', min: 1, max: 7, style: { width: '50px' } });
-      const P = OS.Player(L.controls, { render: rf });
-      L.controls.append(h('div', { class: 'group' }, OS.field('references', refIn, 'Sequence of page numbers accessed'), OS.field('frames', nIn), OS.btn('Simulate', 'Run all four algorithms', gen, 'primary'), OS.btn('Belady example', 'Load the classic reference string where FIFO gets worse with more frames', () => { refIn.value = '1 2 3 4 1 2 5 1 2 3 4 5'; gen(); })));
-      const ALG = ['FIFO', 'LRU', 'OPT', 'Clock'];
-      function sim(alg, refs, n) {
-        let fr = [], meta = {}, hand = 0, out = [];
-        refs.forEach((p, t) => {
-          let hit = fr.includes(p), victim = null;
-          if (hit) { if (alg === 'LRU') meta[p] = t; if (alg === 'Clock') meta[p] = 1; }
-          else {
-            if (fr.length < n) { fr.push(p); }
-            else {
-              let vi;
-              if (alg === 'FIFO') vi = fr.reduce((a, q, i) => meta[q] < meta[fr[a]] ? i : a, 0);
-              else if (alg === 'LRU') vi = fr.reduce((a, q, i) => meta[q] < meta[fr[a]] ? i : a, 0);
-              else if (alg === 'OPT') { const nxt = q => { const k = refs.indexOf(q, t + 1); return k < 0 ? 1e9 : k; }; vi = fr.reduce((a, q, i) => nxt(q) > nxt(fr[a]) ? i : a, 0); }
-              else { while (meta[fr[hand]]) { meta[fr[hand]] = 0; hand = (hand + 1) % n; } vi = hand; hand = (hand + 1) % n; }
-              victim = fr[vi]; delete meta[victim]; fr[vi] = p;
-            }
-            meta[p] = alg === 'Clock' ? 1 : t;
-          }
-          out.push({ fr: fr.slice(), hit, victim, bits: alg === 'Clock' ? fr.map(q => meta[q]) : null, hand });
-        });
-        return out;
-      }
-      let R = {};
-      function gen() { const refs = refIn.value.trim().split(/[\s,]+/).map(Number); const n = Math.max(1, Math.min(7, +nIn.value)); R = { refs, n }; ALG.forEach(a => R[a] = sim(a, refs, n)); P.load(refs.map((_, t) => ({ t }))); }
-      function rf(f) {
-        clear(L.stage); const { refs, n } = R;
-        ALG.forEach(a => {
-          const t = h('table', { class: 'tbl', style: { marginBottom: '6px' } });
-          t.append(h('tr', null, h('th', { style: { width: '60px' } }, a), refs.map((p, i) => h('th', { class: i === f.t ? 'hi' : '' }, p))));
-          for (let r = 0; r < n; r++) t.append(h('tr', null, h('td', null, 'frame ' + r), refs.map((_, i) => { if (i > f.t) return h('td', null, ''); const st = R[a][i]; const v = st.fr[r]; const isNew = !st.hit && v === refs[i]; return h('td', { class: isNew ? 'miss' : '', style: { opacity: i === f.t ? 1 : .75 } }, v == null ? '' : String(v) + (st.bits ? (st.bits[r] ? '¹' : '⁰') : '')); })));
-          t.append(h('tr', null, h('td', null, ''), refs.map((_, i) => i > f.t ? h('td', null, '') : h('td', { class: R[a][i].hit ? 'hit' : 'miss' }, R[a][i].hit ? 'hit' : 'F'))));
-          const faults = R[a].slice(0, f.t + 1).filter(x => !x.hit).length;
-          L.stage.append(h('div', { class: 'row', style: { alignItems: 'flex-start' } }, t, h('span', { class: 'pill' }, `${a}: ${faults} faults`)));
-        });
-        const cur = refs[f.t];
-        OS.msg(L.explain, `Reference ${f.t + 1}: page ${cur}`, ALG.map(a => { const st = R[a][f.t]; return `<b>${a}</b>: ${st.hit ? 'hit' : st.victim != null ? `fault, evicts page ${st.victim}` + ({ FIFO: ' (loaded first)', LRU: ' (least recently used)', OPT: ' (used farthest in the future)', Clock: ' (first page with reference bit 0 under the hand)' }[a]) : 'fault, free frame used'}`; }).join('<br>') + '<br><br>In Clock, the small ¹/⁰ is the reference bit.');
-      }
-      gen();
-    } });
-
   // ================= Pointer lifetimes =================
-  OS.register({ id: 'pointers', cat: 'memory', icon: '🎯', title: 'Pointer lifetimes: stack vs heap vs static', desc: 'Step through classic C bugs: returning the address of a local, use after free, double free, memory leaks, and the correct versions. See which pointers are valid at every line.', tags: 'pointer dangling use after free double free memory leak valgrind stack heap static lifetime',
+  OS.register({ id: 'pointers',
+    source: 'CS:APP §9.11 "Common Memory-Related Bugs in C Programs"; OSTEP ch. 14 "Interlude: Memory API"; LINFO1252 Leçon 3',
+    cat: 'memory', icon: '🎯', title: 'Pointer lifetimes: stack vs heap vs static', desc: 'Step through classic C bugs: returning the address of a local, use after free, double free, memory leaks, and the correct versions. See which pointers are valid at every line.', tags: 'pointer dangling use after free double free memory leak valgrind stack heap static lifetime',
     theory: '<p><b>Storage duration</b>: local variables live on the stack until the function returns; malloc\'d memory lives on the heap until free; globals and static variables live for the whole program (.data/.bss).</p><p>Classic bugs: returning a pointer to a local (dangling as soon as the function returns), using memory after free, freeing twice, losing the last pointer to a heap block (a <b>leak</b>, reported by valgrind as "definitely lost"). The compiler warns about some of them (<code>-Wall</code>); <code>valgrind</code> and <code>-fsanitize=address</code> catch the rest at run time.</p>',
     mount(el) {
       const L = OS.layout(el, this);

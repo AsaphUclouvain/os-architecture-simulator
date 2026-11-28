@@ -567,5 +567,14 @@
     return { destroy() { pause(); clearInterval(loaderAnim.t); document.removeEventListener('keydown', onKey); } };
   }
 
-  OS.register({ id: 'computer', cat: 'machine', featured: true, icon: '🖥️', title: 'The Computer: CPU, buses, memory & devices', desc: 'The flagship: a complete von Neumann machine. Compile C, load it into memory segments, and watch every micro-step: fetch, decode, ALU, buses, keyboard, screen, mouse and interrupts.', tags: 'von neumann cpu alu register bus fetch decode execute compile memory segments text data bss heap stack interrupt keyboard screen mouse', mount });
+  OS.register({ id: 'computer',
+    source: 'CS:APP §1.4 "Processors Read and Interpret Instructions Stored in Memory"; LINFO1252 Leçon 4 "structure des ordinateurs"',
+    cat: 'machine', featured: true, icon: '🖥️', title: 'The Computer: CPU, buses, memory & devices', desc: 'The flagship: a complete von Neumann machine. Compile C, load it into memory segments, and watch every micro-step: fetch, decode, ALU, buses, keyboard, screen, mouse and interrupts.', tags: 'von neumann cpu alu register bus fetch decode execute compile memory segments text data bss heap stack interrupt keyboard screen mouse',
+    theory: '<p>A von Neumann machine keeps instructions and data in the same memory. The CPU repeats one cycle: ' +
+      '<b>fetch</b> the instruction at PC over the address and data buses into IR, <b>decode</b> it in the control unit, ' +
+      '<b>execute</b> it (ALU, register transfer, memory access), then move PC on. Each micro-step is one transfer on the ' +
+      'internal bus or a system bus, driven by control signals from the sequencer.</p><p>Devices talk to the CPU through ' +
+      'the same buses and raise <b>interrupt requests</b>; the CPU finishes the current instruction, saves PC and jumps ' +
+      'to the handler. A compiled C program is laid out in segments: .text (code), .data and .bss (globals), heap and stack.</p>',
+    mount });
 })();

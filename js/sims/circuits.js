@@ -58,7 +58,9 @@
   };
 
   // ================= 1. Logic gates =================
-  OS.register({ id: 'gates', cat: 'circuits', icon: '∧', title: 'Logic gates', desc: 'AND, OR, NOT, NAND, NOR, XOR, XNOR: flip the inputs, read the truth table, and see how every gate can be built from NAND alone.', tags: 'boolean truth table nand universal transistor cmos',
+  OS.register({ id: 'gates',
+    source: 'CS:APP §4.2 "Logic Design and the Hardware Control Language HCL"',
+    cat: 'circuits', icon: '∧', title: 'Logic gates', desc: 'AND, OR, NOT, NAND, NOR, XOR, XNOR: flip the inputs, read the truth table, and see how every gate can be built from NAND alone.', tags: 'boolean truth table nand universal transistor cmos',
     theory: '<p>A logic gate is a small circuit of transistors whose output voltage (0 or 1) is a Boolean function of its inputs. In CMOS, a NAND gate uses 4 transistors: two in series pulling down, two in parallel pulling up.</p><p><b>NAND is universal</b>: NOT a = a NAND a; a AND b = NOT(a NAND b); a OR b = (NOT a) NAND (NOT b). A whole CPU can be made of NAND gates only.</p><p>The ALU in "The Computer" uses these gates: the logic unit is 8 copies of each gate, the inverter on B is 8 XOR gates, and each full adder is 2 XOR + 2 AND + 1 OR.</p>',
     mount(el) {
       const L = OS.layout(el, this); let type = 'AND', a = 0, b = 1;
@@ -91,7 +93,9 @@
     } });
 
   // ================= 2. Adders =================
-  OS.register({ id: 'adder', cat: 'circuits', icon: '⊕', title: 'Half adder, full adder & ripple-carry', desc: 'Build addition from gates: a full adder circuit you can toggle, then an 8-bit ripple-carry adder where you watch the carry travel bit by bit.', tags: 'full adder carry ripple sum xor alu two complement subtraction',
+  OS.register({ id: 'adder',
+    source: 'CS:APP §4.2 "Logic Design and the Hardware Control Language HCL" (combinational circuits)',
+    cat: 'circuits', icon: '⊕', title: 'Half adder, full adder & ripple-carry', desc: 'Build addition from gates: a full adder circuit you can toggle, then an 8-bit ripple-carry adder where you watch the carry travel bit by bit.', tags: 'full adder carry ripple sum xor alu two complement subtraction',
     theory: '<p>A <b>half adder</b> adds two bits: sum = A XOR B, carry = A AND B. A <b>full adder</b> also takes a carry-in: sum = A XOR B XOR Cin, Cout = (A AND B) OR (Cin AND (A XOR B)).</p><p>Chaining 8 full adders gives an 8-bit <b>ripple-carry adder</b>: bit i must wait for the carry of bit i−1, so the delay grows with the width. Real CPUs use carry-lookahead adders to compute the carries in parallel.</p><p><b>Subtraction</b>: A − B = A + (NOT B) + 1. The ALU inverts B with XOR gates and sets carry-in to 1. That is two\'s complement.</p>',
     mount(el) {
       const L = OS.layout(el, this); let a = 1, b = 1, c = 0, A = 105, B = 58, sub = false;
@@ -151,7 +155,9 @@
     } });
 
   // ================= 3. Mux & decoder =================
-  OS.register({ id: 'mux', cat: 'circuits', icon: '⑂', title: 'Multiplexer & decoder', desc: 'The selectors of the CPU: a 4-to-1 multiplexer picks one input with 2 select bits; a 3-to-8 decoder activates exactly one output line (memory rows, opcodes).', tags: 'mux decoder select address decoder instruction decoder',
+  OS.register({ id: 'mux',
+    source: 'CS:APP §4.2 "Logic Design and the Hardware Control Language HCL" (multiplexors)',
+    cat: 'circuits', icon: '⑂', title: 'Multiplexer & decoder', desc: 'The selectors of the CPU: a 4-to-1 multiplexer picks one input with 2 select bits; a 3-to-8 decoder activates exactly one output line (memory rows, opcodes).', tags: 'mux decoder select address decoder instruction decoder',
     theory: '<p>A <b>multiplexer</b> is a switch controlled by bits: with n select lines it chooses 1 of 2<sup>n</sup> inputs. Inside, each input is ANDed with a decoded select line, and all are ORed. The ALU result mux and the register-file read ports are multiplexers.</p><p>A <b>decoder</b> turns an n-bit number into 2<sup>n</sup> lines with exactly one active. The memory address decoder activates one row of RAM; the instruction decoder activates one micro-program per opcode.</p>',
     mount(el) {
       const L = OS.layout(el, this); let ins = [0, 1, 1, 0], sel = 2, dec = 5;
@@ -181,7 +187,9 @@
     } });
 
   // ================= 4. SR latch =================
-  OS.register({ id: 'srlatch', cat: 'circuits', icon: '⇄', title: 'SR latch: how a circuit remembers', desc: 'Two NOR gates feeding each other form the simplest memory. Set, reset, and watch the feedback loop settle step by step (and the forbidden state).', tags: 'sr latch nor feedback memory bistable flip flop',
+  OS.register({ id: 'srlatch',
+    source: 'CS:APP §4.2 "Logic Design and the Hardware Control Language HCL" (memory and clocking)',
+    cat: 'circuits', icon: '⇄', title: 'SR latch: how a circuit remembers', desc: 'Two NOR gates feeding each other form the simplest memory. Set, reset, and watch the feedback loop settle step by step (and the forbidden state).', tags: 'sr latch nor feedback memory bistable flip flop',
     theory: '<p>The outputs of two NOR gates are fed back into each other\'s input. With S = R = 0 the loop has two stable states (Q = 0 or Q = 1): the circuit <b>remembers</b> the last command. S = 1 forces Q = 1 (set), R = 1 forces Q = 0 (reset).</p><p>S = R = 1 forces both outputs to 0, which breaks the rule Q̅ = NOT Q; releasing both at the same time gives an unpredictable result (a race). The D latch and D flip-flop are built to avoid this state.</p><p>Every bit of every register in "The Computer" is a flip-flop built on this idea. SRAM cache cells use 6 transistors with the same cross-coupled loop.</p>',
     mount(el) {
       const L = OS.layout(el, this); let S = 0, R = 0, Q = 0, Qn = 1, trace = [];
@@ -205,7 +213,9 @@
     } });
 
   // ================= 5. D flip-flop & register =================
-  OS.register({ id: 'register', cat: 'circuits', icon: '⧉', title: 'D flip-flop & 8-bit register', desc: 'A D flip-flop copies D to Q only on the rising edge of the clock. Eight of them sharing a clock and a LOAD signal make a CPU register. Timing diagram included.', tags: 'd flip flop latch clock edge register load timing diagram',
+  OS.register({ id: 'register',
+    source: 'CS:APP §4.2 "Logic Design and the Hardware Control Language HCL" (memory and clocking)',
+    cat: 'circuits', icon: '⧉', title: 'D flip-flop & 8-bit register', desc: 'A D flip-flop copies D to Q only on the rising edge of the clock. Eight of them sharing a clock and a LOAD signal make a CPU register. Timing diagram included.', tags: 'd flip flop latch clock edge register load timing diagram',
     theory: '<p>A <b>D latch</b> is an SR latch with S = D·EN and R = D̅·EN: while EN = 1, Q follows D (transparent). A <b>D flip-flop</b> chains two latches (master/slave) with opposite enables, so Q only changes at the <b>rising edge</b> of the clock.</p><p>Edge triggering is what makes a synchronous CPU work: all registers sample their inputs at the same instant, then the combinational logic (ALU, muxes) has a whole clock period to compute the next values. The clock frequency is limited by the slowest path between two registers.</p><p>A register = n flip-flops + a LOAD enable (a mux that feeds back Q when LOAD = 0). In "The Computer", a control signal like <code>R0_in</code> is exactly that LOAD.</p>',
     mount(el) {
       const L = OS.layout(el, this); let D = 0, clk = 0, Q = 0, latchQ = 0, hist = [], dbits = [1, 0, 1, 0, 1, 0, 1, 0], reg = 0, load = 1;
@@ -233,7 +243,9 @@
     } });
 
   // ================= 6. Counter =================
-  OS.register({ id: 'counter', cat: 'circuits', icon: '⏱', title: 'Binary counter & clock', desc: 'A 4-bit counter made of T flip-flops: each one toggles when all lower bits are 1. The same idea makes the CPU\'s program counter and step sequencer.', tags: 'counter toggle t flip flop clock program counter sequencer frequency divider',
+  OS.register({ id: 'counter',
+    source: 'CS:APP §4.2 "Logic Design and the Hardware Control Language HCL" (memory and clocking)',
+    cat: 'circuits', icon: '⏱', title: 'Binary counter & clock', desc: 'A 4-bit counter made of T flip-flops: each one toggles when all lower bits are 1. The same idea makes the CPU\'s program counter and step sequencer.', tags: 'counter toggle t flip flop clock program counter sequencer frequency divider',
     theory: '<p>A <b>T flip-flop</b> toggles its output on each clock edge when T = 1. In a synchronous binary counter, bit i toggles when all the lower bits are 1 (T<sub>i</sub> = Q<sub>0</sub>·Q<sub>1</sub>·…·Q<sub>i−1</sub>). Bit 0 toggles every tick, bit 1 every 2 ticks, bit 2 every 4: each bit divides the frequency by 2.</p><p>The <b>program counter</b> is a register with a counter (the "+1" incrementer) and a load input (for jumps). The <b>sequencer</b> of the control unit is a small counter that steps T1, T2, T3… through the micro-operations.</p>',
     mount(el) {
       const L = OS.layout(el, this); let q = 0, hist = [], timer = null;

@@ -84,7 +84,9 @@
   }
 
   // ================= Race condition & mutex =================
-  OS.register({ id: 'race', cat: 'sync', featured: true, icon: '🏁', title: 'Race condition & mutex', desc: 'Two threads do counter++ which is really load / add / store. Be the scheduler, interleave them badly, lose an update, then fix it with a mutex. Includes 200 random runs.', tags: 'race condition critical section mutex pthread_mutex_lock atomic counter interleaving data race threads',
+  OS.register({ id: 'race',
+    source: 'OSTEP ch. 26 "Concurrency: An Introduction" and ch. 28 "Locks"; CS:APP §12.4 and §12.5',
+    cat: 'sync', featured: true, icon: '🏁', title: 'Race condition & mutex', desc: 'Two threads do counter++ which is really load / add / store. Be the scheduler, interleave them badly, lose an update, then fix it with a mutex. Includes 200 random runs.', tags: 'race condition critical section mutex pthread_mutex_lock atomic counter interleaving data race threads',
     theory: '<p><code>counter++</code> is not atomic: it compiles to <b>load</b> the value into a register, <b>add</b> 1, <b>store</b> it back. If a thread is preempted between load and store, the other thread\'s update is overwritten: a <b>lost update</b>.</p><p>A <b>critical section</b> must run in mutual exclusion. <code>pthread_mutex_lock</code> blocks the calling thread (it sleeps, the scheduler runs another thread) until the owner calls <code>pthread_mutex_unlock</code>. In hardware, locks are built on atomic instructions such as <code>xchg</code> or compare-and-swap; Linux mutexes use <b>futex</b> to sleep in the kernel only when there is contention.</p><p>Alternatives for a simple counter: <code>atomic_fetch_add</code> / <code>__sync_fetch_and_add</code>.</p>',
     mount(el) {
       const inc = (useLock) => { const c = []; if (useLock) c.push(LOCK('m')); c.push({ t: 'reg = counter;        // load', run: (S, me) => { me.local.reg = S.counter; return `(reg = ${S.counter})`; } }, { t: 'reg = reg + 1;        // add', run: (S, me) => { me.local.reg++; return `(reg = ${me.local.reg})`; } }, { t: 'counter = reg;        // store', run: (S, me) => { S.counter = me.local.reg; return `(counter = ${S.counter})`; } }); if (useLock) c.push(UNLOCK('m')); return c; };
@@ -93,7 +95,9 @@
     } });
 
   // ================= Semaphores & producer/consumer =================
-  OS.register({ id: 'prodcons', cat: 'sync', featured: true, icon: '📦', title: 'Producer / consumer with semaphores', desc: 'The bounded buffer of the course: semaphores empty and full count slots, a mutex protects the buffer. Interleave producers and consumers and see who blocks and why.', tags: 'producer consumer bounded buffer semaphore sem_wait sem_post empty full mutex',
+  OS.register({ id: 'prodcons',
+    source: 'OSTEP ch. 31 "Semaphores" (the producer/consumer problem); CS:APP §12.5 "Synchronizing Threads with Semaphores"',
+    cat: 'sync', featured: true, icon: '📦', title: 'Producer / consumer with semaphores', desc: 'The bounded buffer of the course: semaphores empty and full count slots, a mutex protects the buffer. Interleave producers and consumers and see who blocks and why.', tags: 'producer consumer bounded buffer semaphore sem_wait sem_post empty full mutex',
     theory: '<p>A <b>semaphore</b> is an integer with two atomic operations: <code>sem_wait</code> (P) decrements it, or blocks if it is 0; <code>sem_post</code> (V) increments it and wakes a waiting thread.</p><p>Bounded buffer of N slots: <code>empty</code> starts at N (free slots), <code>full</code> at 0 (filled slots), and a mutex protects the buffer indices. Producer: wait(empty), lock, insert, unlock, post(full). Consumer: wait(full), lock, remove, unlock, post(empty).</p><p><b>Order matters</b>: if the producer locks the mutex <i>before</i> waiting on empty, it can sleep while holding the mutex and the consumer can never free a slot: deadlock (try the "wrong order" scenario).</p>',
     mount(el) {
       const N = 2;
@@ -105,7 +109,9 @@
     } });
 
   // ================= Readers / writers =================
-  OS.register({ id: 'rw', cat: 'sync', icon: '📖', title: 'Readers / writers', desc: 'Many readers may read together, a writer needs exclusive access. The classic readers-preference solution with a counter, a mutex and a semaphore, and the writer starvation it allows.', tags: 'readers writers rwlock starvation readcount semaphore pthread_rwlock',
+  OS.register({ id: 'rw',
+    source: 'OSTEP ch. 31 "Semaphores" (reader-writer locks); LINFO1252 TD lecteurs/écrivains',
+    cat: 'sync', icon: '📖', title: 'Readers / writers', desc: 'Many readers may read together, a writer needs exclusive access. The classic readers-preference solution with a counter, a mutex and a semaphore, and the writer starvation it allows.', tags: 'readers writers rwlock starvation readcount semaphore pthread_rwlock',
     theory: '<p>Readers do not modify data, so several can read at the same time; a writer must be alone. Readers-preference solution: <code>readcount</code> protected by mutex <code>m</code>; the <b>first</b> reader to enter takes semaphore <code>wrt</code> (blocking writers), the <b>last</b> reader to leave releases it.</p><p>Problem: if readers keep arriving, readcount never drops to 0 and the writer <b>starves</b>. Writers-preference variants or <code>pthread_rwlock_t</code> with a fair policy fix this.</p>',
     mount(el) {
       const reader = () => [LOCK('m'), { t: 'readcount++;', run: S => { S.readcount++; return `(readcount = ${S.readcount})`; } }, { t: 'if (readcount == 1) sem_wait(&wrt);', can: S => S.readcount !== 1 || S.wrt > 0 || S.readers > 0, run: (S) => { if (S.readcount === 1 && S.readers === 0) { if (S.wrt === 0) return 'block'; S.wrt--; return '(first reader locks out writers)'; } return '(not first: wrt already taken)'; }, why: () => 'A writer is writing: the first reader waits on wrt (still holding m, so other readers queue on m).' }, UNLOCK('m'), { t: 'read(data);           // shared', run: (S, me) => { S.readers++; S.active.push(me.name); return `(${S.readers} reading at once)`; } }, { t: 'done reading', run: (S, me) => { S.readers--; S.active = S.active.filter(x => x !== me.name); return ''; } }, LOCK('m'), { t: 'readcount--;', run: S => { S.readcount--; return `(readcount = ${S.readcount})`; } }, { t: 'if (readcount == 0) sem_post(&wrt);', run: S => { if (S.readcount === 0) { S.wrt++; return '(last reader lets writers in)'; } return ''; } }, UNLOCK('m')];
@@ -116,7 +122,9 @@
     } });
 
   // ================= Dining philosophers =================
-  OS.register({ id: 'philo', cat: 'sync', icon: '🍝', title: 'Dining philosophers & deadlock', desc: 'Each philosopher takes the left fork then the right fork. Let everyone take a left fork: deadlock. Then fix it by ordering the forks (lock hierarchy).', tags: 'dining philosophers deadlock circular wait lock ordering mutex forks',
+  OS.register({ id: 'philo',
+    source: 'OSTEP ch. 31 "Semaphores" (the dining philosophers)',
+    cat: 'sync', icon: '🍝', title: 'Dining philosophers & deadlock', desc: 'Each philosopher takes the left fork then the right fork. Let everyone take a left fork: deadlock. Then fix it by ordering the forks (lock hierarchy).', tags: 'dining philosophers deadlock circular wait lock ordering mutex forks',
     theory: '<p>N philosophers sit around a table with N forks; each needs both neighbouring forks to eat. If every philosopher takes the left fork first, they can all hold one fork and wait forever for the other: <b>circular wait</b>, a deadlock.</p><p>Fix by breaking circular wait: number the forks and always take the <b>lower-numbered fork first</b> (the last philosopher then takes the right fork first). Other fixes: allow at most N−1 at the table (a semaphore initialised to N−1), or take both forks atomically.</p>',
     mount(el) {
       const n = 3;
