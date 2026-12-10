@@ -1,7 +1,7 @@
 # OS & computer architecture simulator
 
 Interactive simulations for operating systems and computer architecture (LINFO1252): the von Neumann machine,
-memory and malloc, paging, scheduling, synchronisation, file descriptors, disks and booting Linux. Each one has a
+memory and malloc, paging, scheduling, synchronisation (including spinlocks and cache coherence), file descriptors, disks and booting Linux. Each one has a
 theory panel and a reading reference (OSTEP, CS:APP, the LINFO1252 slides or a Linux manual page).
 
 Live: https://asaphuclouvain.github.io/os-architecture-simulator/
