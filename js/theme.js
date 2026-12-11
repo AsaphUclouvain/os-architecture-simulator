@@ -1,12 +1,12 @@
 /* theme.js: light and dark themes for the simulations.
    The simulations draw with fixed hex colours (written for a dark navy page). This file maps every such colour
-   to the current theme, so one drawing works on the warm paper page (light) and the warm charcoal page (dark):
+   to the current theme, so one drawing works on this site's light page and its dark page (palette: see NEUTRAL below):
    - near-neutral colours (backgrounds, lines, text) keep their role: dark ones stay the page side, light ones the ink side;
    - dark tinted fills (a highlighted row, a cache hit) become soft tints in light mode;
    - bright accents become deeper in light mode so they read on paper.
    It rewrites fill / stroke / stop-color attributes and inline style colours as the sims create them
    (a MutationObserver), and remembers the original so switching theme is exact.
-   The same mapping generates css/palette.css (node tools/palette.js), so CSS and drawings agree. */
+   The same mapping generates css/themed.css (node tools/theme-css.js), so CSS and drawings agree. */
 (function (G) {
   'use strict';
 
@@ -45,8 +45,12 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // ---------- the mapping ----------
-  const WARM = 75; // hue of the warm greys (paper / charcoal)
+  // This site's neutrals are a cool graphite (hue 260, almost no chroma): the 'silicon' look of the OS lab.
+  // The Network lab and System Design Flows use other palettes; each site owns its own copy of these numbers.
+  const NEUTRAL = { hue: 260, chroma: 0.006 };
   function isNeutral(C, H) { return C < 0.045 || (H > 240 && H < 295 && C < 0.066); }
+  // dark theme: the sims were drawn for a navy page; drop the navy tint and deepen it into near-black graphite
+  function neutralDarkL(L) { return L < 0.6 ? L * 0.84 : L; }
   // light theme lightness for a neutral: page and panels (dark in the source) become paper and white, lines become
   // light greys, and light text becomes dark ink
   function neutralL(L) {
@@ -57,12 +61,12 @@
   function mapRGB(r, g, b, theme) {
     const [L, C, H] = rgb2lch(r, g, b);
     if (theme === 'dark') {
-      if (isNeutral(C, H)) return lch2rgb(L * 0.98 + 0.005, Math.min(C * 0.22, 0.011), WARM);
+      if (isNeutral(C, H)) return lch2rgb(neutralDarkL(L), Math.min(C * 0.2, NEUTRAL.chroma), NEUTRAL.hue);
       return [r, g, b];
     }
     // light
     if (isNeutral(C, H)) {
-      return lch2rgb(clamp(neutralL(L), 0.12, 0.997), Math.min(C * 0.3, 0.012), WARM);
+      return lch2rgb(clamp(neutralL(L), 0.12, 0.997), Math.min(C * 0.3, NEUTRAL.chroma), NEUTRAL.hue);
     }
     if (L < 0.56) { // dark tinted fill -> soft tint
       return lch2rgb(0.935 - (L - 0.2) * 0.22, Math.min(C * 0.6, 0.075), H);

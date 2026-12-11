@@ -17,7 +17,7 @@ function build(src) {
   // 1. thin every border / bar
   css = css.replace(/(border(?:-top|-left|-right|-bottom)?\s*:\s*)[2-9](?:\.\d+)?px/g, '$11px')
     .replace(/box-shadow\s*:\s*inset\s+[2-9]px\s+0\s+0\s+([^;}]+)/g, 'box-shadow:inset 0 0 0 1px $1');
-  // 2. colours -> variables (not inside :root token definitions: modern.css redefines those)
+  // 2. colours -> variables (not inside :root token definitions: site.css redefines those)
   css = css.replace(/([^{}]+)\{([^{}]*)\}/g, (all, sel, body) => {
     if (/^\s*:root\s*$/.test(sel)) return '';
     const nb = body.replace(HEX, m => {
