@@ -148,7 +148,7 @@ select{max-width:100%;text-overflow:ellipsis}.field{max-width:100%;min-width:0}.
 .sq-val{font:600 22px/1.2 var(--mono)}
 .sq-sub{font-size:12px;color:var(--mut)}
 .sq-donerow{display:flex;gap:4px;flex-wrap:wrap}
-.sq-tok{position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;border:3px solid var(--c);background:#0f1420;color:#fff;font:700 12px/1 var(--font);display:flex;align-items:center;justify-content:center;padding:0;cursor:default;transition:left .45s cubic-bezier(.4,.1,.2,1),top .45s cubic-bezier(.4,.1,.2,1),width .3s,height .3s,box-shadow .3s,opacity .3s;z-index:2}
+.sq-tok{position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;border:2px solid var(--c);background:#0f1420;color:#fff;font:700 12px/1 var(--font);display:flex;align-items:center;justify-content:center;padding:0;cursor:default;transition:left .45s cubic-bezier(.4,.1,.2,1),top .45s cubic-bezier(.4,.1,.2,1),width .3s,height .3s,box-shadow .3s,opacity .3s;z-index:2}
 .sq-board.still .sq-tok{transition:none}
 .sq-tok .nm{color:var(--c)}
 .sq-tok.running{background:var(--c)}.sq-tok.running .nm{color:#0b0f18}

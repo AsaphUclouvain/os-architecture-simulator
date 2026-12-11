@@ -15,7 +15,7 @@ function stubElement() {
 
 exports.loadAll = function (root) {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).filter(s => !/app\.js$/.test(s));
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).filter(s => !/(app|chrome|theme)\.js$/.test(s)); // UI-only scripts
   // Same realm as the tests (runInThisContext), so arrays and objects compare with assert.deepStrictEqual.
   const g = globalThis;
   g.window = g;

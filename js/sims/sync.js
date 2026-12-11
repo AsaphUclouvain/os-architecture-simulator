@@ -59,7 +59,7 @@
       const cols = h('div', { class: 'row', style: { alignItems: 'stretch' } });
       st.th.forEach((t, i) => {
         const code = sc.threads[i].code;
-        const box = h('div', { class: 'box', style: { minWidth: '230px', flex: '1 1 230px', borderColor: t.done ? '#38c793' : t.blocked ? '#ff5d6c' : OS.palette[i % 12], borderWidth: '2px' } },
+        const box = h('div', { class: 'box', style: { minWidth: '230px', flex: '1 1 230px', borderColor: t.done ? '#38c793' : t.blocked ? '#ff5d6c' : OS.palette[i % 12], borderWidth: '1px' } },
           h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' } }, h('b', { style: { color: OS.palette[i % 12] } }, t.name + (sc.threads[i].loops > 1 ? ` (loop ${t.loop + 1}/${sc.threads[i].loops})` : '')), h('span', { class: 'pill ' + (t.done ? 'hit' : t.blocked ? 'miss' : '') }, t.done ? 'finished' : t.blocked ? 'BLOCKED' : 'ready')),
           h('div', { class: 'asm', style: { minHeight: '120px' } }, code.map((l, k) => h('div', { class: k === t.pc && !t.done ? 'cur' : '', style: { color: k === t.pc && t.blocked ? '#ff9aa5' : '' } }, l.t))),
           OS.btn(`Run one line of ${t.name}`, `You are the scheduler: execute the highlighted line of ${t.name} (one atomic step).`, () => { stop(); E.step(i); draw(); }, t.done ? '' : 'primary'));

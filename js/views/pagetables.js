@@ -26,7 +26,7 @@
       .concat([{ bits: sc.offBits, label: 'offset', val: r.off, col: '#38c793' }]);
     const hiBits = sc.vaBits;
     return h('div', { class: 'row', style: { gap: '2px', flexWrap: 'nowrap', marginBottom: '8px' } }, parts.map(p =>
-      h('div', { style: { flex: p.bits + ' 1 0', minWidth: '52px', border: '2px solid ' + p.col, borderRadius: '6px',
+      h('div', { style: { flex: p.bits + ' 1 0', minWidth: '52px', border: '1px solid ' + p.col, borderRadius: '6px',
         padding: '4px', textAlign: 'center', background: p.col + '22' } },
       h('div', { style: { fontSize: '11px', color: p.col, fontWeight: 700 } }, `${p.label} (${p.bits} bits)`),
       h('div', { class: 'mono', style: { fontSize: '12px' } }, String(p.val) + ' = ' + hx(p.val))))

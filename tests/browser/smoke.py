@@ -31,7 +31,7 @@ async def main(url):
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for width, height in ((1440, 950), (390, 844)):
-            page = await browser.new_page(viewport={'width': width, 'height': height})
+            page = await browser.new_page(viewport={'width': width, 'height': height}, color_scheme=os.environ.get('SCHEME', 'light'))
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             await page.goto(url)
